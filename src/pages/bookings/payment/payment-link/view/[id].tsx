@@ -254,6 +254,33 @@ export default function PaymentLinkView() {
       updateSummaryValue("Payment Received", paymentReceived);
       updateSummaryValue("Amount Due", amountDue);
     }
+    const summaryTables = Array.from(document.querySelectorAll("table")).filter((table) =>
+      Array.from(table.querySelectorAll("th, td, div")).some(
+        (node) => String(node.textContent || "").trim().toLowerCase() === "payment history"
+      )
+    );
+    summaryTables.forEach((table) => {
+      const body = table.querySelector("tbody");
+      if (body) {
+        const rows = Array.from(body.querySelectorAll(":scope > tr"));
+        const packageRows = rows.filter((row) =>
+          ["Package Cost", "Package Cost with GST"].includes(String(row.textContent || "").trim().split("₹")[0].trim())
+        );
+        const packageCostRow = packageRows.find((row) => String(row.textContent || "").includes("Package Cost") && !String(row.textContent || "").includes("with GST"));
+        const packageGstRow = packageRows.find((row) => String(row.textContent || "").includes("Package Cost with GST"));
+        if (packageCostRow) body.insertBefore(packageCostRow, body.firstElementChild);
+        if (packageGstRow) body.insertBefore(packageGstRow, body.children[1] || null);
+      }
+      const footer = table.querySelector("tfoot");
+      if (footer) {
+        const footerRows = Array.from(footer.querySelectorAll(":scope > tr"));
+        const received = footerRows.find((row) => String(row.textContent || "").includes("Payment Received"));
+        const due = footerRows.find((row) => String(row.textContent || "").includes("Amount Due"));
+        if (received) footer.appendChild(received);
+        if (due) footer.appendChild(due);
+      }
+    });
+
     const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, th, div, p"));
 
     headings

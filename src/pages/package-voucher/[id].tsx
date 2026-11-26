@@ -53,6 +53,26 @@ export default function ClientUrl() {
     if (!replacedContent || typeof DOMParser === "undefined") return replacedContent;
 
     const document = new DOMParser().parseFromString(replacedContent, "text/html");
+    Array.from(document.querySelectorAll("table")).forEach((table) => {
+      const body = table.querySelector("tbody");
+      if (!body) return;
+      const rows = Array.from(body.querySelectorAll(":scope > tr"));
+      const getLabel = (row: Element) => String(row.querySelector("th, td")?.textContent || "").trim();
+      const packageCostRow = rows.find((row) => getLabel(row) === "Package Cost");
+      const packageGstRow = rows.find((row) => getLabel(row) === "Package Cost with GST");
+      if (packageCostRow) body.insertBefore(packageCostRow, body.firstElementChild);
+      if (packageGstRow) body.insertBefore(packageGstRow, body.children[1] || null);
+
+      const footer = table.querySelector("tfoot");
+      if (footer) {
+        const footerRows = Array.from(footer.querySelectorAll(":scope > tr"));
+        const received = footerRows.find((row) => String(row.textContent || "").includes("Payment Received"));
+        const due = footerRows.find((row) => String(row.textContent || "").includes("Amount Due"));
+        if (received) footer.appendChild(received);
+        if (due) footer.appendChild(due);
+      }
+    });
+
     const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, th, div, p"));
 
     headings
