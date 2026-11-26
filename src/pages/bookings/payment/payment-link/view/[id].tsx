@@ -228,54 +228,6 @@ export default function PaymentLinkView() {
   const paymentReceived = payments.reduce((total, payment) => total + toAmount(payment?.amount), 0);
   const amountDue = Math.max(0, packageCostWithGst - paymentReceived);
 
-  const replaceClientName = (content: string) => {
-    const replacedContent = content?.replace(
-      /\[\{CLIENT_NAME\}\]|\{CLIENT_NAME\}/g,
-      "Guest"
-    )?.replace(/\{|\}/g, "");
-
-    if (!replacedContent || typeof DOMParser === "undefined") return replacedContent;
-
-    const document = new DOMParser().parseFromString(replacedContent, "text/html");
-    const formatAmount = (amount: number) => `₹ ${amount.toLocaleString("en-IN")}`;
-    const updateSummaryValue = (label: string, amount: number) => {
-      const labels = Array.from(document.querySelectorAll("th, td, div"))
-        .filter((node) => node.children.length === 0 && String(node.textContent || "").trim().toLowerCase() === label.toLowerCase());
-      labels.forEach((labelNode) => {
-        const row = labelNode.closest("tr");
-        const rowCells = row ? Array.from(row.querySelectorAll(":scope > th, :scope > td")) : [];
-        const valueNode = rowCells[rowCells.length - 1] || labelNode.parentElement?.lastElementChild;
-        if (valueNode && valueNode !== labelNode) valueNode.textContent = formatAmount(amount);
-      });
-    };
-    if (assignment) {
-      updateSummaryValue("Package Cost", packageCost);
-      updateSummaryValue("Package Cost with GST", packageCostWithGst);
-      updateSummaryValue("Payment Received", paymentReceived);
-      updateSummaryValue("Amount Due", amountDue);
-    }
-    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, th, div, p"));
-
-    headings
-      .filter((node) => String(node.textContent || "").trim().toLowerCase() === "payment history")
-      .forEach((heading) => {
-        const table = heading.closest("table") || heading.parentElement?.querySelector("table");
-        const body = table?.querySelector("tbody");
-        if (!body) return;
-
-        const rows = Array.from(body.querySelectorAll(":scope > tr")) as HTMLTableRowElement[];
-        rows.sort((first, second) => {
-          const firstDate = new Date(String(first.cells[0]?.textContent || "").trim()).getTime();
-          const secondDate = new Date(String(second.cells[0]?.textContent || "").trim()).getTime();
-          return (Number.isNaN(firstDate) ? Number.MAX_SAFE_INTEGER : firstDate) -
-            (Number.isNaN(secondDate) ? Number.MAX_SAFE_INTEGER : secondDate);
-        });
-        rows.forEach((row) => body.appendChild(row));
-      });
-
-    return document.body.innerHTML;
-  };
-
   const getAssignmentId = (assignmentId: any) => {
     if (!assignmentId) return "";
     return typeof assignmentId === 'object' ? (assignmentId._id || assignmentId.id) : assignmentId;
