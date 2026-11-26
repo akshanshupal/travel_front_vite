@@ -4,8 +4,6 @@ import { Button } from "@/components/base/buttons/button";
 import { LoadingIndicator } from "@/components/application/loading-indicator/loading-indicator";
 import { CustomBreadscrumbs } from "@/components/application/breadcrumbs/custom-breadcrumbs";
 import { getPackageVoucherById } from "@/utils/services/packageVoucherService";
-import { getAssignmentById } from "@/utils/services/assignmentService";
-import { getpayment } from "@/utils/services/paymentService";
 import { useStoreSnackbar } from "@/store/snackbar";
 import { DefaultLayout } from "@/layouts/DefaultLayout";
 import { FaWhatsapp, FaCopy } from "react-icons/fa6";
@@ -22,8 +20,6 @@ export default function PaymentLinkView() {
   const [data, setData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [bookingCards, setBookingCards] = useState<any[]>([]);
-  const [assignment, setAssignment] = useState<any>(null);
-  const [payments, setPayments] = useState<any[]>([]);
   const [isWhatsappModalOpen, setIsWhatsappModalOpen] = useState(false);
   const [whatsappPhone, setWhatsappPhone] = useState("");
   const [whatsappPhoneError, setWhatsappPhoneError] = useState("");
@@ -190,16 +186,7 @@ export default function PaymentLinkView() {
         const response = await getPackageVoucherById(id);
         setData(response || null);
         if (response?.innerHtml) setBookingCards(parseBookingCardsFromHtml(response.innerHtml));
-        const assignmentId = getAssignmentId(response?.assignmentId);
-        if (assignmentId) {
-          const [assignmentResponse, paymentResponse]: any[] = await Promise.all([
-            getAssignmentById(assignmentId),
-            getpayment({ assignment: assignmentId, paymentType: "Cr", limit: 100 }),
-          ]);
-          setAssignment(assignmentResponse?.data ?? assignmentResponse);
-          setPayments(Array.isArray(paymentResponse) ? paymentResponse : (paymentResponse?.data || []));
-        }
-      } catch (error: any) {
+        } catch (error: any) {
         showSnackbar({
           description: error.message,
           title: "Invalid Input",
@@ -212,21 +199,6 @@ export default function PaymentLinkView() {
     };
     fetchData();
   }, [id, showSnackbar]);
-
-  const toAmount = (value: any) => {
-    const amount = Number(String(value ?? "").replace(/,/g, "").replace(/%/g, ""));
-    return Number.isFinite(amount) ? amount : 0;
-  };
-
-  const usesSeparatedPackageCost = assignment?.landPackageAmount !== undefined && assignment?.landPackageAmount !== null;
-  const packageCost = usesSeparatedPackageCost
-    ? toAmount(assignment?.landPackageAmount) + toAmount(assignment?.transportPackageAmount)
-    : toAmount(assignment?.packageCost);
-  const packageCostWithGst = usesSeparatedPackageCost
-    ? packageCost + toAmount(assignment?.landPackageGstAmount) + toAmount(assignment?.transportPackageGstAmount)
-    : packageCost + (packageCost * toAmount(assignment?.taxes) / 100);
-  const paymentReceived = payments.reduce((total, payment) => total + toAmount(payment?.amount), 0);
-  const amountDue = Math.max(0, packageCostWithGst - paymentReceived);
 
   const getAssignmentId = (assignmentId: any) => {
     if (!assignmentId) return "";
