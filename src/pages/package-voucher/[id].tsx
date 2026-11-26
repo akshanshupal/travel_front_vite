@@ -44,39 +44,6 @@ export default function ClientUrl() {
     }
   }, [id, showSnackbar]);
 
-  const replaceClientName = (content: string) => {
-    const replacedContent = content?.replace(
-      /\[\{CLIENT_NAME\}\]|\{CLIENT_NAME\}/g,
-      "Guest"
-    )?.replace(/\{|\}/g, "");
-
-    if (!replacedContent || typeof DOMParser === "undefined") return replacedContent;
-
-    const document = new DOMParser().parseFromString(replacedContent, "text/html");
-    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, th, div, p"));
-
-    headings
-      .filter((node) => String(node.textContent || "").trim().toLowerCase() === "payment history")
-      .forEach((heading) => {
-        const table = heading.closest("table") || heading.parentElement?.querySelector("table");
-        if (!table) return;
-
-        const body = table.querySelector("tbody");
-        if (!body) return;
-
-        const rows = Array.from(body.querySelectorAll(":scope > tr")) as HTMLTableRowElement[];
-        rows.sort((first, second) => {
-          const firstDate = new Date(String(first.cells[0]?.textContent || "").trim()).getTime();
-          const secondDate = new Date(String(second.cells[0]?.textContent || "").trim()).getTime();
-          return (Number.isNaN(firstDate) ? Number.MAX_SAFE_INTEGER : firstDate) -
-            (Number.isNaN(secondDate) ? Number.MAX_SAFE_INTEGER : secondDate);
-        });
-        rows.forEach((row) => body.appendChild(row));
-      });
-
-    return document.body.innerHTML;
-  };
-
   return (
     <div>
       <div>
@@ -88,7 +55,7 @@ export default function ClientUrl() {
           ) : data && data.innerHtml ? (
             <div style={{ maxWidth: '1000px', margin: 'auto' }} className="py-4">
               <div className="mt-4 bg-white shadow rounded-lg overflow-hidden">
-                <div className="p-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul_ul]:list-[circle] [&_ul_ul]:pl-5 [&_ol_ol]:list-[lower-alpha] [&_ol_ol]:pl-5 [&_li]:mb-1" dangerouslySetInnerHTML={{ __html: replaceClientName(data.innerHtml) }}></div>
+                <div className="p-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul_ul]:list-[circle] [&_ul_ul]:pl-5 [&_ol_ol]:list-[lower-alpha] [&_ol_ol]:pl-5 [&_li]:mb-1" dangerouslySetInnerHTML={{ __html: data.innerHtml }}></div>
               </div>
             </div>
           ) : (
