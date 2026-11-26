@@ -41,7 +41,7 @@ export default function LoginPage() {
             try {
                 const host = typeof window !== "undefined" ? window.location.hostname : "";
                 if (host) {
-                    debugger
+                    
                     const res = await getCompanyConfig({ websiteUrls: host, populate: "company" });
                     const resolved = (res as any)?.data ?? res;
                     const company = Array.isArray(resolved) ? (resolved[0] ?? null) : resolved;

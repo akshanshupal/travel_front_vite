@@ -419,7 +419,7 @@ export default function BookingViewPage() {
     };
 
     const handleDeleteService = async () => {
-        debugger
+        
         if (!deleteTarget) return;
         setSaving(true);
         try {
@@ -444,7 +444,7 @@ export default function BookingViewPage() {
     };
 
     const openPaymentModal = (service: any, payment?: any) => {
-        debugger
+        
         setPaymentService(service);
         setEditingPayment(payment || null);
         setPaymentForm({
@@ -544,14 +544,14 @@ export default function BookingViewPage() {
     };
 
     const confirmDeletePayment = (service: any,payment: any) => {
-        debugger
+        
         setPaymentService(service);
         setDeletePaymentTarget(payment);
         setConfirmPaymentDeleteOpen(true);
     };
 
     const handleDeletePayment = async () => {
-        debugger
+        
         if (!deletePaymentTarget || !paymentService) return;
         setSaving(true);
         try {

@@ -244,7 +244,7 @@ export default function ClientItineraryListPage() {
     };
 
     const handleCreateQuotation = async (item: any) => {
-        debugger
+        
         const id = String(item?._id || item?.id || "");
         if (!id || sendingQuotationIds[id]) return;
 
