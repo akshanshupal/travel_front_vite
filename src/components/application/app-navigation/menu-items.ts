@@ -130,6 +130,8 @@ const buildBaseMenu = (): SidebarMenuItem[] => [
             { href: "/photography/client", label: "Client", icon: Users01 },
             { href: "/photography/estimate", label: "Estimate", icon: File02 },
             { href: "/photography/bookings", label: "Bookings", icon: Calendar },
+            { href: "/photography/timetable", label: "Timetable", icon: Calendar },
+            { href: "/photography/crew", label: "Crew", icon: Users01 },
             { href: "/photography/payments", label: "Payments", icon: CreditCard01 },
             { href: "/photography/paymentStore", label: "Payment Store", icon: BankNote01 },
             { href: "/photography/template", label: "Template", icon: LayersTwo01 },
@@ -164,6 +166,7 @@ const headerSectionPrefix: Record<string, string> = {
     Bookings: "/bookings",
     Packages: "/packages",
     "Lead Management": "/lead-management",
+    Photography: "/photography",
     Settings: "/settings",
 };
 
@@ -249,6 +252,17 @@ const hrefToResourceKey = (href: string) => {
         if (page === "reports") return "leads";
         if (page === "settings" && sub === "contact-properties") return "leadcontactproperties";
         if (page === "settings") return "leadsettings";
+        return "";
+    }
+
+    if (section === "photography") {
+        if (page === "client") return "photographyclient";
+        if (page === "estimate") return "photographyestimate";
+        if (page === "booking" || page === "bookings" || page === "payments" || page === "timetable") return "photographybooking";
+        if (page === "paymentStore") return "paymentstore";
+        if (page === "template") return "photographytemplate";
+        if (page === "deliverable") return "photographydeliverable";
+        if (page === "crew") return "photographycrew";
         return "";
     }
 

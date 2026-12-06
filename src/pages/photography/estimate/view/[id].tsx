@@ -7,6 +7,7 @@ import { Input } from "@/components/base/input/input";
 import { useStoreSnackbar } from "@/store/snackbar";
 import { convertPhotographyEstimate, getPhotographyEstimateById } from "@/utils/services/photographyEstimateService";
 import { buildPhotographyEstimatePdf } from "@/pages/photography/estimate/pdf";
+import { formatDurationLabel, formatEventTimingFromStart } from "@/pages/photography/shared/duration";
 
 const formatDate = (value: string) => {
     if (!value) return "-";
@@ -152,7 +153,12 @@ export default function PhotographyEstimateViewPage() {
                                                 <td className="sticky left-0 z-10 bg-primary px-3 py-2 text-primary shadow-[4px_0_8px_-6px_rgba(0,0,0,0.35)]">
                                                     <div className="font-bold uppercase">{item.mainEventName || "-"}</div>
                                                     <div className="mt-1 text-sm">Event Date: {item.eventDate ? formatDate(item.eventDate) : "-"}</div>
-                                                    <div className="text-sm">Event Duration: {item.timing || "8:00 PM to 2:00 AM"}</div>
+                                                    <div className="text-sm">
+                                                        Event Duration: {formatEventTimingFromStart(item)}
+                                                        {formatDurationLabel(Number(item.durationHours || 0), Number(item.durationMinutes || 0)) !== "-"
+                                                            ? ` (${formatDurationLabel(Number(item.durationHours || 0), Number(item.durationMinutes || 0))})`
+                                                            : ""}
+                                                    </div>
                                                     <ul className="mt-1 list-disc pl-5 text-sm">
                                                         {deliverables.length > 0 ? (
                                                             deliverables.map((entry: string, row: number) => <li key={row}>{entry}</li>)

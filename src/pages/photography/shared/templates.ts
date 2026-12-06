@@ -1,3 +1,10 @@
+export type CrewRequirements = {
+    photographer: number;
+    videographer: number;
+    drone: number;
+    gimbal: number;
+};
+
 export type PhotographyTemplate = {
     id: string;
     name: string;
@@ -5,6 +12,28 @@ export type PhotographyTemplate = {
     timing: string;
     deliverables: string[];
     packageCost: number;
+    defaultRequirements?: CrewRequirements;
+};
+
+export const emptyRequirements: CrewRequirements = {
+    photographer: 0,
+    videographer: 0,
+    drone: 0,
+    gimbal: 0,
+};
+
+export const normalizeRequirements = (value: any): CrewRequirements => {
+    const source = value && typeof value === "object" ? value : {};
+    const pick = (key: keyof CrewRequirements) => {
+        const parsed = Number(source[key]);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    };
+    return {
+        photographer: pick("photographer"),
+        videographer: pick("videographer"),
+        drone: pick("drone"),
+        gimbal: pick("gimbal"),
+    };
 };
 
 export const defaultPhotographyTemplates: PhotographyTemplate[] = [
@@ -23,6 +52,7 @@ export const defaultPhotographyTemplates: PhotographyTemplate[] = [
             "Album (Glossy/Matt Paper 12x36)",
         ],
         packageCost: 0,
+        defaultRequirements: { photographer: 1, videographer: 1, drone: 1, gimbal: 1 },
     },
     {
         id: "birthday-shoot",
@@ -40,6 +70,7 @@ export const defaultPhotographyTemplates: PhotographyTemplate[] = [
             "Album (Glossy/Matt Paper 20 Sheets 9x24)",
         ],
         packageCost: 0,
+        defaultRequirements: { photographer: 1, videographer: 1, drone: 0, gimbal: 0 },
     },
     {
         id: "engagement",
@@ -48,6 +79,7 @@ export const defaultPhotographyTemplates: PhotographyTemplate[] = [
         timing: "",
         deliverables: ["All Raw Data", "50 Edited Photos", "Photographer", "Videographer", "Instagram Reels"],
         packageCost: 0,
+        defaultRequirements: { photographer: 1, videographer: 1, drone: 0, gimbal: 0 },
     },
     {
         id: "haldi-mehndi",
@@ -56,6 +88,7 @@ export const defaultPhotographyTemplates: PhotographyTemplate[] = [
         timing: "",
         deliverables: ["All Photos", "Instagram Reels", "1 Full Function Video", "Photographer", "Videographer"],
         packageCost: 0,
+        defaultRequirements: { photographer: 1, videographer: 1, drone: 0, gimbal: 1 },
     },
     {
         id: "annaprashan-traditional-ritual",
@@ -64,6 +97,7 @@ export const defaultPhotographyTemplates: PhotographyTemplate[] = [
         timing: "",
         deliverables: ["2 Hours Shoot", "All Raw Photos", "Photography Include"],
         packageCost: 0,
+        defaultRequirements: { photographer: 1, videographer: 0, drone: 0, gimbal: 0 },
     },
 ];
 
@@ -76,7 +110,10 @@ export const loadPhotographyTemplates = () => {
     try {
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return defaultPhotographyTemplates;
-        return parsed;
+        return parsed.map((template: any) => ({
+            ...template,
+            defaultRequirements: normalizeRequirements(template?.defaultRequirements || template?.requirements),
+        }));
     } catch {
         return defaultPhotographyTemplates;
     }

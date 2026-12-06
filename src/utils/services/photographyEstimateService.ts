@@ -19,3 +19,7 @@ export const updatePhotographyEstimateById = async (id: string, payload: Record<
 export const convertPhotographyEstimate = async (id: string, payload: Record<string, unknown>) => {
     return await fetchWithToken(`/api/photography-booking/convert/${id}`, payload, { method: "POST" });
 };
+
+export const sendPhotographyEstimateMail = async (id: string, payload: Record<string, unknown>) => {
+    return await fetchWithToken(`/api/photography-estimate/send-mail/${id}`, payload, { method: "POST" });
+};

@@ -78,6 +78,10 @@ const routes = [
     "/package-voucher/1",
     "/payments-receipt/1",
     "/hotel-images/1",
+    "/photography/crew",
+    "/photography/crew/add",
+    "/photography/crew/view/1",
+    "/photography/timetable",
 ];
 
 export default function RoutesPage() {

@@ -83,14 +83,22 @@ export default function PhotographyPaymentViewPage() {
         }
     };
 
+    const loadPaymentStores = async () => {
+        try {
+            const response: any = await getPhotographyPaymentStore({ limit: "all" });
+            if (response?.error) throw new Error(typeof response.error === "string" ? response.error : response.error?.message || "Failed to load payment stores");
+            setPaymentStores(Array.isArray(response) ? response : (response?.data || []));
+        } catch (error: any) {
+            console.error("Payment store load failed:", error);
+            setPaymentStores([]);
+        }
+    };
+
     useEffect(() => {
         const run = async () => {
             setLoading(true);
             try {
-                await Promise.all([loadBooking(), loadPayments()]);
-                const paymentStoreResponse: any = await getPhotographyPaymentStore();
-                const paymentStoreResolved = paymentStoreResponse?.data ?? paymentStoreResponse;
-                setPaymentStores(Array.isArray(paymentStoreResolved?.data) ? paymentStoreResolved.data : Array.isArray(paymentStoreResolved) ? paymentStoreResolved : []);
+                await Promise.all([loadBooking(), loadPayments(), loadPaymentStores()]);
             } finally {
                 setLoading(false);
             }
@@ -266,7 +274,7 @@ export default function PhotographyPaymentViewPage() {
             </TableCard.Root>
 
             <ModalOverlay isOpen={paymentModalOpen} onOpenChange={setPaymentModalOpen} isDismissable>
-                <Modal className="w-full max-w-xl">
+                <Modal className="w-full max-w-xl rounded-xl bg-primary p-0 shadow-xl ring-1 ring-secondary">
                     <Dialog>
                         {({ close }) => (
                             <div className="space-y-4 p-4">

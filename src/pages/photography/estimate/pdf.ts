@@ -12,6 +12,7 @@ type EstimatePdfItem = {
     eventDate?: string;
     timing?: string;
     deliverables?: string[];
+    requirements?: Record<string, number>;
     packageCost?: number;
 };
 
@@ -19,7 +20,10 @@ type BuildPhotographyEstimatePdfParams = {
     estimateNumber?: string;
     estimateDate?: string;
     validUntil?: string;
+    baseAmount?: number;
+    gst?: number;
     grandTotal?: number;
+    showBreakup?: boolean;
     client?: EstimatePdfClient | null;
     items?: EstimatePdfItem[];
     fileName?: string;
@@ -84,29 +88,45 @@ export const buildPhotographyEstimatePdf = (params: BuildPhotographyEstimatePdfP
     rightY += 5;
     doc.text(`Valid Until: ${formatDate(params.validUntil) || "-"}`, pageWidth - 60, rightY);
     rightY += 5;
-    doc.text(`Grand Total (INR): ${Number(params.grandTotal || 0).toFixed(2)}`, pageWidth - 60, rightY);
+    doc.text(`Total (INR): ${Number(params.grandTotal || 0).toFixed(2)}`, pageWidth - 60, rightY);
 
     y += 4;
+    const showBreakup = params.showBreakup !== false;
     const rows = (params.items || []).map((item) => {
         const deliverablesText = (item.deliverables || []).map((entry) => htmlToPlainText(entry)).filter(Boolean).join(" | ");
+        const reqSummary = Object.keys(item.requirements || {})
+            .filter((role) => Number(item.requirements?.[role]) > 0)
+            .map((role) => `${role}: ${Number(item.requirements?.[role])}`)
+            .join(", ");
         const details = [
-            `${item.mainEventName || ""}${item.eventDate ? ` (${formatDate(item.eventDate)})` : ""}${item.timing ? ` ${item.timing}` : ""}`,
-            `- ${deliverablesText || "-"}`,
-            "Package Cost 1",
-        ].join("\n");
-        return [details, `INR ${Number(item.packageCost || 0).toFixed(2)}`];
+            `${item.mainEventName || ""}${item.eventDate ? ` (${formatDate(item.eventDate)})` : ""}${item.timing ? ` | ${item.timing}` : ""}`,
+            `- Deliverables: ${deliverablesText || "-"}`,
+            reqSummary ? `- Crew: ${reqSummary}` : "",
+        ]
+            .filter(Boolean)
+            .join("\n");
+        return [details, showBreakup ? `INR ${Number(item.packageCost || 0).toFixed(2)}` : ""];
     });
 
     autoTable(doc, {
         startY: y,
-        head: [["Items", "Quantity"]],
+        head: [["Items", showBreakup ? "Package Cost" : ""]],
         body: rows,
         theme: "grid",
         headStyles: { fillColor: [230, 230, 230], textColor: [40, 40, 40] },
         styles: { fontSize: 9, cellPadding: 2 },
-        columnStyles: { 0: { cellWidth: 135 }, 1: { cellWidth: 45 } },
+        columnStyles: { 0: { cellWidth: 135 }, 1: { cellWidth: showBreakup ? 45 : 0 } },
     });
     y = (doc as any).lastAutoTable.finalY + 8;
+
+    const baseAmount = Number(params.baseAmount || 0);
+    if (baseAmount > 0 && showBreakup) {
+        doc.setFontSize(9);
+        doc.text(`Base Amount: INR ${baseAmount.toFixed(2)}`, pageWidth - 60, y);
+        y += 5;
+        doc.text(`GST: INR ${Number(params.gst || 0).toFixed(2)}`, pageWidth - 60, y);
+        y += 5;
+    }
 
     doc.setFontSize(9);
     doc.text(

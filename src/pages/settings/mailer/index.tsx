@@ -30,6 +30,11 @@ const emailFunctionOptions = [
     { id: "sendWelcomeMail", label: "Welcome Mail" },
     { id: "sendPaymentMail", label: "Payment Confirmation Mail" },
     { id: "sendVoucherMail", label: "Booking Voucher Mail" },
+    { id: "sendPhotographyBookingMail", label: "Photography Booking Voucher Mail" },
+    { id: "sendPhotographyCrewMail", label: "Photography Crew Assignment Mail" },
+    { id: "sendPhotographyEstimateMail", label: "Photography Estimate Mail" },
+    { id: "sendPhotographyCrewMail", label: "Photography Crew Mail" },
+    { id: "sendPhotographyEstimateMail", label: "Photography Estimate Mail" },
     { id: "sendPaymentReminderMail", label: "Payment Reminder Mail" },
     { id: "otpLogin", label: "OTP Login Mail" },
 ];

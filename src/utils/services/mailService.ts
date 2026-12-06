@@ -63,6 +63,33 @@ export const sendWelcomeMail = async (assignmentId: string, formAddData: Record<
     return response;
 };
 
+export const sendPhotographyBookingMail = async (bookingId: string, formAddData: Record<string, unknown>) => {
+    const response = await fetchWithToken(`/api/photography-booking/send-bookingMail/${bookingId}`, formAddData, { method: 'POST' });
+    if (response.error) {
+        console.error('Error sending photography booking mail:', response.error);
+        return { error: response.error, details: response?.details };
+    }
+    return response;
+};
+
+export const sendPhotographyCrewMail = async (bookingId: string, formAddData: Record<string, unknown>) => {
+    const response = await fetchWithToken(`/api/photography-booking/send-crewMail/${bookingId}`, formAddData, { method: 'POST' });
+    if (response.error) {
+        console.error('Error sending photography crew mail:', response.error);
+        return { error: response.error, details: response?.details };
+    }
+    return response;
+};
+
+export const sendPhotographyEstimateMail = async (estimateId: string, formAddData: Record<string, unknown>) => {
+    const response = await fetchWithToken(`/api/photography-estimate/send-mail/${estimateId}`, formAddData, { method: 'POST' });
+    if (response.error) {
+        console.error('Error sending photography estimate mail:', response.error);
+        return { error: response.error, details: response?.details };
+    }
+    return response;
+};
+
 export const agentDurationWiseSendMails = async (params: Record<string, unknown> = {}) => {
     const response = await fetchWithToken(`/api/sendmail/agent-duration-wise-send-mails`, params);
     if (response.error) {

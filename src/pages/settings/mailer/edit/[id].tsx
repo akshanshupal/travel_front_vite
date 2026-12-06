@@ -210,6 +210,121 @@ export default function SettingsMailerEditPage() {
                 ],
             },
             {
+                title: "Photography Crew Assignment Mail",
+                emailFunction: "sendPhotographyCrewMail",
+                subject: `🎬 Photography Assignment - #[[bookingNumber]] | ${companyName}`,
+                html: `<div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 20px; text-align: center;">
+<div style="max-width: 640px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);">
+<img src="${companyLogo}" alt="${companyName}" style="width: 120px; margin-bottom: 12px;">
+<h1 style="color: #1a73e8; font-size: 22px; font-weight: bold; margin-bottom: 8px;">New Photography Assignment 🎬</h1>
+<p style="color: #333; font-size: 15px; margin-bottom: 20px;">Hi <strong>#[[crewName]]</strong>, you have been assigned to the following events.</p>
+<table style="border-collapse: collapse; width: 100%; font-size: 13px; text-align: left;">
+<thead>
+<tr style="background:#f2f2f2;">
+<th style="padding:8px;border:1px solid #ddd;">Event</th>
+<th style="padding:8px;border:1px solid #ddd;">Date</th>
+<th style="padding:8px;border:1px solid #ddd;">Call Time</th>
+<th style="padding:8px;border:1px solid #ddd;">Role</th>
+</tr>
+</thead>
+<tbody>
+#[[eventRows]]
+</tbody>
+</table>
+<p style="color: #333; font-size: 14px; margin-top: 16px; text-align: left;"><strong>Booking:</strong> #[[bookingNumber]] &nbsp; <strong>Client:</strong> #[[clientName]]</p>
+<p style="color: #555; font-size: 14px; margin-top: 12px; text-align: left;">Please arrive 15 minutes before your call time. For any questions, contact the office at <a href="mailto:${companyEmail}" style="color:#1a73e8;">${companyEmail}</a>.</p>
+<p style="color: #333; font-size: 14px; margin-top: 12px; text-align: left;">Thanks,<br/><strong>${companyName}</strong><br/>${companyAddress}</p>
+</div>
+</div>`,
+                dynamicFields: ["crewName", "bookingNumber", "clientName", "eventRows"],
+            },
+            {
+                title: "Photography Estimate Mail",
+                emailFunction: "sendPhotographyEstimateMail",
+                subject: `📷 Photography Estimate - #[[estimateNumber]] | ${companyName}`,
+                html: `<div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 20px; text-align: center;">
+<div style="max-width: 640px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);">
+<img src="${companyLogo}" alt="${companyName}" style="width: 120px; margin-bottom: 12px;">
+<h1 style="color: #1a73e8; font-size: 22px; font-weight: bold; margin-bottom: 8px;">Your Photography Estimate 📷</h1>
+<p style="color: #333; font-size: 15px; margin-bottom: 20px;">Dear <strong>#[[clientName]]</strong>, please find your photography estimate details below.</p>
+<table style="border-collapse: collapse; width: 100%; margin-bottom: 16px; text-align: left; font-size: 14px;">
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Estimate Number</td><td style="padding:8px 10px;border:1px solid #ddd;">#[[estimateNumber]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Estimate Date</td><td style="padding:8px 10px;border:1px solid #ddd;">#[[estimateDate]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Valid Until</td><td style="padding:8px 10px;border:1px solid #ddd;">#[[validUntil]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Total</td><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;color:#1a73e8;">₹#[[grandTotal]]</td></tr>
+</table>
+<table style="border-collapse: collapse; width: 100%; font-size: 13px; text-align: left;">
+<thead>
+<tr style="background:#f2f2f2;">
+<th style="padding:8px;border:1px solid #ddd;">Event</th>
+<th style="padding:8px;border:1px solid #ddd;">Date</th>
+<th style="padding:8px;border:1px solid #ddd;">Timing</th>
+<th style="padding:8px;border:1px solid #ddd;">Deliverables</th>
+<th style="padding:8px;border:1px solid #ddd;">Requirements</th>
+</tr>
+</thead>
+<tbody>
+#[[eventRows]]
+</tbody>
+</table>
+<p style="color: #555; font-size: 14px; margin-top: 20px; text-align: left;">For any queries, feel free to reach out to us at <a href="mailto:${companyEmail}" style="color:#1a73e8;">${companyEmail}</a>.</p>
+<p style="color: #333; font-size: 14px; margin-top: 12px; text-align: left;">Warm regards,<br/><strong>${companyName}</strong><br/>${companyAddress}</p>
+</div>
+</div>`,
+                dynamicFields: ["estimateNumber", "estimateDate", "validUntil", "clientName", "baseAmount", "gst", "grandTotal", "eventRows"],
+            },
+            {
+                title: "Photography Booking Voucher Mail",
+                emailFunction: "sendPhotographyBookingMail",
+                subject: `📸 Photography Booking Confirmation - #[[bookingNumber]] | ${companyName}`,
+                html: `<div style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 20px; text-align: center;">
+<div style="max-width: 640px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08);">
+<img src="${companyLogo}" alt="${companyName}" style="width: 120px; margin-bottom: 12px;">
+<h1 style="color: #28a745; font-size: 22px; font-weight: bold; margin-bottom: 8px;">Your Photography Booking is Confirmed 🎉</h1>
+<p style="color: #333; font-size: 15px; margin-bottom: 20px;">Dear <strong>#[[clientName]]</strong>, thank you for choosing <strong>${companyName}</strong>. Below are your confirmed booking details.</p>
+<table style="border-collapse: collapse; width: 100%; margin-bottom: 16px; text-align: left; font-size: 14px;">
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Booking Number</td><td style="padding:8px 10px;border:1px solid #ddd;">#[[bookingNumber]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Booking Date</td><td style="padding:8px 10px;border:1px solid #ddd;">#[[bookingDate]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Base Amount</td><td style="padding:8px 10px;border:1px solid #ddd;">₹#[[amount]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">GST</td><td style="padding:8px 10px;border:1px solid #ddd;">₹#[[gst]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Total Amount</td><td style="padding:8px 10px;border:1px solid #ddd;">₹#[[totalAmount]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Token Paid</td><td style="padding:8px 10px;border:1px solid #ddd;">₹#[[tokenAmount]]</td></tr>
+<tr><td style="padding:8px 10px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7;">Balance Pending</td><td style="padding:8px 10px;border:1px solid #ddd;color:#e63946;font-weight:bold;">₹#[[pendingAmount]]</td></tr>
+</table>
+<h2 style="color: #1a73e8; font-size: 18px; font-weight: bold; margin: 16px 0 8px; text-align: left;">Events</h2>
+<table style="border-collapse: collapse; width: 100%; font-size: 13px; text-align: left;">
+<thead>
+<tr style="background:#f2f2f2;">
+<th style="padding:8px;border:1px solid #ddd;">Event</th>
+<th style="padding:8px;border:1px solid #ddd;">Date</th>
+<th style="padding:8px;border:1px solid #ddd;">Timing</th>
+<th style="padding:8px;border:1px solid #ddd;">Deliverables</th>
+<th style="padding:8px;border:1px solid #ddd;">Crew Requirements</th>
+</tr>
+</thead>
+<tbody>
+#[[eventRows]]
+</tbody>
+</table>
+<p style="color: #555; font-size: 14px; margin-top: 20px; text-align: left;">For any queries, feel free to reach out to us at <a href="mailto:${companyEmail}" style="color:#1a73e8;">${companyEmail}</a>.</p>
+<p style="color: #333; font-size: 14px; margin-top: 12px; text-align: left;">Warm regards,<br/><strong>${companyName}</strong><br/>${companyAddress}</p>
+</div>
+</div>`,
+                dynamicFields: [
+                    "bookingNumber",
+                    "bookingDate",
+                    "clientName",
+                    "amount",
+                    "gst",
+                    "totalAmount",
+                    "tokenAmount",
+                    "pendingAmount",
+                    "eventRows",
+                    "events",
+                    "crewList",
+                ],
+            },
+            {
                 title: "OTP Login Mail",
                 emailFunction: "otpLogin",
                 subject: `Your ${companyName} login code`,

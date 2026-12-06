@@ -19,3 +19,15 @@ export const getPhotographyBookingById = async (id: string) => {
 export const updatePhotographyBookingById = async (id: string, payload: Record<string, unknown>) => {
     return await fetchWithToken(`/api/photography-booking/${id}`, payload, { method: "PUT" });
 };
+
+export const getPhotographyTimetable = async (params: Record<string, unknown> = {}) => {
+    return await fetchWithToken("/api/photography-booking/timetable", params);
+};
+
+export const sendPhotographyBookingMail = async (id: string, payload: Record<string, unknown>) => {
+    return await fetchWithToken(`/api/photography-booking/send-bookingMail/${id}`, payload, { method: "POST" });
+};
+
+export const sendPhotographyCrewMail = async (id: string, payload: Record<string, unknown>) => {
+    return await fetchWithToken(`/api/photography-booking/send-crewMail/${id}`, payload, { method: "POST" });
+};

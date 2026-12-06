@@ -7,6 +7,9 @@ import { Input } from "@/components/base/input/input";
 import { useStoreSnackbar } from "@/store/snackbar";
 import { convertPhotographyEstimate, getPhotographyEstimateById } from "@/utils/services/photographyEstimateService";
 import { DeliverablesDnd, type DeliverableCollectionItem } from "@/pages/photography/shared/deliverables-dnd";
+import { CrewRequirementsEditor } from "@/pages/photography/shared/crew-requirements";
+import { normalizeRequirements } from "@/pages/photography/shared/templates";
+import { formatEventTimingFromStart } from "@/pages/photography/shared/duration";
 import { getPhotographyDeliverables } from "@/utils/services/photographyDeliverableService";
 
 const formatDate = (value: string) => {
@@ -18,9 +21,13 @@ const formatDate = (value: string) => {
 
 type EstimateItem = {
     mainEventName: string;
+    startTime: string;
+    durationHours: number;
+    durationMinutes: number;
     timing: string;
     eventDate: string;
     deliverables: string[];
+    requirements: ReturnType<typeof normalizeRequirements>;
     packageCost: number;
 };
 
@@ -52,6 +59,9 @@ export default function PhotographyBookingAddPage() {
                 setItems(
                     (data?.items || []).map((item: any) => ({
                         mainEventName: String(item?.mainEventName || ""),
+                        startTime: String(item?.startTime || (/^\d{2}:\d{2}$/.test(String(item?.timing || "")) ? item.timing : "")).slice(0, 5),
+                        durationHours: Number(item?.durationHours || 0),
+                        durationMinutes: Number(item?.durationMinutes || 0),
                         timing: String(item?.timing || ""),
                         eventDate: String(item?.eventDate || ""),
                         deliverables: Array.isArray(item?.deliverables)
@@ -59,6 +69,7 @@ export default function PhotographyBookingAddPage() {
                             : item?.deliverables
                               ? [String(item.deliverables)]
                               : [],
+                        requirements: normalizeRequirements(item?.requirements),
                         packageCost: Number(item?.packageCost || 0),
                     })),
                 );
@@ -107,7 +118,20 @@ export default function PhotographyBookingAddPage() {
     };
 
     const addItem = () => {
-        setItems((prev) => [...prev, { mainEventName: "", timing: "", eventDate: "", deliverables: [], packageCost: 0 }]);
+        setItems((prev) => [
+            ...prev,
+            {
+                mainEventName: "",
+                startTime: "",
+                durationHours: 0,
+                durationMinutes: 0,
+                timing: "",
+                eventDate: "",
+                deliverables: [],
+                requirements: normalizeRequirements(undefined),
+                packageCost: 0,
+            },
+        ]);
     };
 
     const removeItem = (index: number) => {
@@ -225,13 +249,44 @@ export default function PhotographyBookingAddPage() {
                                             onChange={(value) => updateItem(index, { mainEventName: value })}
                                         />
                                         <Input label="Event Date" type="date" value={item.eventDate} onChange={(value) => updateItem(index, { eventDate: value })} />
-                                        <Input label="Timing" value={item.timing} onChange={(value) => updateItem(index, { timing: value })} />
+                                        <Input
+                                            label="Start Time"
+                                            type="time"
+                                            value={item.startTime}
+                                            onChange={(value) => updateItem(index, { startTime: value, timing: value })}
+                                        />
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <Input
+                                                label="Duration (hrs)"
+                                                type="number"
+                                                value={String(item.durationHours || 0)}
+                                                onChange={(value) => updateItem(index, { durationHours: Math.max(0, Number(value || 0)) })}
+                                            />
+                                            <Input
+                                                label="Duration (mins)"
+                                                type="number"
+                                                value={String(item.durationMinutes || 0)}
+                                                onChange={(value) => updateItem(index, { durationMinutes: Math.max(0, Number(value || 0)) })}
+                                            />
+                                        </div>
+                                        {item.startTime ? (
+                                            <div className="md:col-span-2 rounded-md bg-secondary px-3 py-2 text-xs text-tertiary">Timing: {formatEventTimingFromStart(item)}</div>
+                                        ) : null}
                                         <Input
                                             label="Package Cost (INR)"
                                             type="number"
                                             value={String(item.packageCost || 0)}
                                             onChange={(value) => updateItem(index, { packageCost: Number(value || 0) })}
                                         />
+                                        <div className="md:col-span-2">
+                                            <div className="space-y-2 rounded-lg border border-secondary p-3">
+                                                <div className="text-sm font-semibold text-primary">Crew Requirements</div>
+                                                <CrewRequirementsEditor
+                                                    requirements={item.requirements}
+                                                    onChange={(requirements) => updateItem(index, { requirements })}
+                                                />
+                                            </div>
+                                        </div>
                                         <div className="md:col-span-2">
                                             <DeliverablesDnd
                                                 collection={collection}

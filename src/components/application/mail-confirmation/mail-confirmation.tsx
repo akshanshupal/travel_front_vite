@@ -11,6 +11,9 @@ import {
     sendAssignmentMail,
     sendPaymentReminderMail,
     sendWelcomeMail,
+    sendPhotographyBookingMail,
+    sendPhotographyCrewMail,
+    sendPhotographyEstimateMail,
 } from "@/utils/services/mailService";
 import { RichTextEditor } from "@/components/application/rich-text-editor/rich-text-editor";
 import { Table } from "@/components/application/table/table";
@@ -23,6 +26,7 @@ interface MailConfirmationProps {
     mailAddData?: any[];
     showPreview?: boolean;
     header?: string;
+    extraData?: Record<string, unknown>;
 }
 
 const mailFunctions: Record<string, any> = {
@@ -32,6 +36,9 @@ const mailFunctions: Record<string, any> = {
     sendAssignmentMail,
     sendPaymentReminderMail,
     sendWelcomeMail,
+    sendPhotographyBookingMail,
+    sendPhotographyCrewMail,
+    sendPhotographyEstimateMail,
 };
 
 export default function MailConfirmation({
@@ -42,6 +49,7 @@ export default function MailConfirmation({
     mailAddData,
     showPreview,
     header,
+    extraData,
 }: MailConfirmationProps) {
     const { showSnackbar } = useStoreSnackbar();
     const [data, setData] = useState<any>(null);
@@ -183,7 +191,7 @@ export default function MailConfirmation({
             if (!mailFunctions[sendMailFnName]) {
                 throw new Error("Invalid mail type");
             }
-            const response = await mailFunctions[sendMailFnName](selectedId, { ...formData, showPreview: showPreview });
+            const response = await mailFunctions[sendMailFnName](selectedId, { ...extraData, ...formData, showPreview: showPreview });
             
             if (response) {
                 setShowHtmlData(response);
@@ -206,13 +214,14 @@ export default function MailConfirmation({
             }
 
             // 1. Generate the content (same as preview)
-            const previewResponse = await mailFunctions[sendMailFnName](selectedId, { ...formData, showPreview: true });
+            const previewResponse = await mailFunctions[sendMailFnName](selectedId, { ...extraData, ...formData, showPreview: true });
             if (!previewResponse || !previewResponse.html) {
                 throw new Error("Failed to generate email content");
             }
 
             // 2. Send immediately
             await mailFunctions[sendMailFnName](selectedId, {
+                ...extraData,
                 ...formData,
                 html: previewResponse.html,
                 subject: previewResponse.subject,
@@ -236,6 +245,7 @@ export default function MailConfirmation({
             }
 
             await mailFunctions[sendMailFnName](selectedId, {
+                ...extraData,
                 ...formData,
                 html: showHtmlData?.html,
                 subject: showHtmlData?.subject,

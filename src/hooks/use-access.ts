@@ -82,6 +82,17 @@ const routeToResourceKey = (parts: string[]) => {
         return "";
     }
 
+    if (section === "photography") {
+        if (page === "client") return "photographyclient";
+        if (page === "estimate") return "photographyestimate";
+        if (page === "booking" || page === "bookings" || page === "payments" || page === "timetable") return "photographybooking";
+        if (page === "paymentStore") return "paymentstore";
+        if (page === "template") return "photographytemplate";
+        if (page === "deliverable") return "photographydeliverable";
+        if (page === "crew") return "photographycrew";
+        return "";
+    }
+
     if (section === "hotel-images") return "hotelimage";
     if (section === "package-voucher") return "packagevoucher";
 
