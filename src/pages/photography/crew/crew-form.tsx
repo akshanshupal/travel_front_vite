@@ -6,7 +6,6 @@ import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { Select } from "@/components/base/select/select";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { Label } from "@/components/base/input/label";
 import { FileUploadDropZone } from "@/components/application/file-upload/file-upload-base";
 import { useStoreSnackbar } from "@/store/snackbar";
 import { createPhotographyCrew, getPhotographyCrewById, updatePhotographyCrewById } from "@/utils/services/photographyCrewService";
