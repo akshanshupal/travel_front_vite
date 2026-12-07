@@ -11,7 +11,7 @@ import { useStoreSnackbar } from "@/store/snackbar";
 import { getPhotographyTimetable } from "@/utils/services/photographyBookingService";
 import { getPhotographyInventoryAssignments } from "@/utils/services/photographyInventoryService";
 import { getPhotographyPayments } from "@/utils/services/photographyPaymentService";
-import { roleLabel } from "@/pages/photography/crew";
+import { CREW_ROLES, roleLabel } from "@/pages/photography/crew";
 import { EventAccordion } from "@/pages/photography/shared/event-accordion";
 import { ManageEventModal, type ManageableEvent } from "@/pages/photography/shared/manage-event-modal";
 import {
@@ -92,6 +92,26 @@ const requirementSummary = (requirements: Record<string, number>) =>
         .filter(([, count]) => Number(count) > 0)
         .map(([role, count]) => `${roleLabel(role)} ×${count}`)
         .join(", ");
+
+/**
+ * Roles that still need more people.
+ *
+ * An event is "short crewed" when any required photographer/videographer slot has
+ * fewer assigned members than asked for — that is what gets flagged red.
+ */
+const crewShortfall = (row: EventRow) => {
+    const required = row.requirements || {};
+    return CREW_ROLES.filter((role) => {
+        const need = Number(required[role] || 0);
+        if (need <= 0) return false;
+        const have = row.crew.filter((member) => member.role === role).length;
+        return have < need;
+    }).map((role) => {
+        const need = Number(required[role] || 0);
+        const have = row.crew.filter((member) => member.role === role).length;
+        return { role, need, have };
+    });
+};
 
 export default function PhotographyEventsPage() {
     const navigate = useNavigate();
@@ -269,7 +289,16 @@ export default function PhotographyEventsPage() {
         return Array.from(seen.values());
     }, [filtered]);
 
-    const totalPaid = payments.reduce((sum, payment) => sum + Number(payment?.amount || 0), 0);
+    // Ledger totals across every booking in view: credits in, debits out, profit = Cr − Dr.
+    const ledgerTotals = useMemo(() => {
+        let credit = 0;
+        let debit = 0;
+        payments.forEach((payment) => {
+            if (payment?.paymentType === "Dr") debit += Number(payment?.amount || 0);
+            else credit += Number(payment?.amount || 0);
+        });
+        return { credit, debit, profit: credit - debit };
+    }, [payments]);
 
     const shift = (direction: -1 | 1) => {
         const next = new Date(anchor);
@@ -396,6 +425,8 @@ export default function PhotographyEventsPage() {
                                                             const hasHead = Boolean(row.head?.name);
                                                             const hasCrew = row.crew.length > 0;
                                                             const hasKit = eventKit.length > 0;
+                                                            const shortfall = crewShortfall(row);
+                                                            const isShort = shortfall.length > 0;
                                                             return (
                                                                 <tr key={row.key} className="border-b border-secondary last:border-b-0 hover:bg-secondary/20">
                                                                     <td className="px-3 py-2 align-top">
@@ -429,13 +460,19 @@ export default function PhotographyEventsPage() {
                                                                         </Badge>
                                                                     </td>
                                                                     <td className="px-3 py-2 align-top">
-                                                                        {hasCrew ? (
+                                                                        {hasCrew || isShort ? (
                                                                             <div className="flex flex-wrap gap-1">
                                                                                 {row.crew.map((member) => (
-                                                                                    <Badge key={`${member.crewId}-${member.role}`} size="sm" color={CREW_COLORS.assigned}>
+                                                                                    <Badge key={`${member.crewId}-${member.role}`} size="sm" color={isShort ? "error" : CREW_COLORS.assigned}>
                                                                                         {member.crewName}
                                                                                         {member.role ? ` · ${roleLabel(member.role)}` : ""}
                                                                                         {member.callTime ? ` · ${member.callTime}` : ""}
+                                                                                    </Badge>
+                                                                                ))}
+                                                                                {/* Short crew: show exactly which role is short and by how much. */}
+                                                                                {shortfall.map((entry) => (
+                                                                                    <Badge key={`short-${entry.role}`} size="sm" color="error">
+                                                                                        {roleLabel(entry.role)} {entry.have}/{entry.need}
                                                                                     </Badge>
                                                                                 ))}
                                                                             </div>
@@ -493,6 +530,8 @@ export default function PhotographyEventsPage() {
                                                     const hasHead = Boolean(row.head?.name);
                                                     const hasCrew = row.crew.length > 0;
                                                     const hasKit = eventKit.length > 0;
+                                                    const shortfall = crewShortfall(row);
+                                                    const isShort = shortfall.length > 0;
                                                     return (
                                                         <EventAccordion
                                                             key={row.key}
@@ -510,7 +549,9 @@ export default function PhotographyEventsPage() {
                                                                     </div>
                                                                     <div className="flex flex-wrap items-center gap-1">
                                                                         <Badge size="sm" color={hasHead ? HEAD_COLORS.assigned : HEAD_COLORS.missing}>{hasHead ? row.head?.name : "No head"}</Badge>
-                                                                        <Badge size="sm" color={hasCrew ? CREW_COLORS.assigned : CREW_COLORS.missing}>{hasCrew ? `${row.crew.length} crew` : "No crew"}</Badge>
+                                                                        <Badge size="sm" color={isShort ? "error" : hasCrew ? CREW_COLORS.assigned : CREW_COLORS.missing}>
+                                                                            {isShort ? `Short: ${shortfall.map((s) => `${roleLabel(s.role)} ${s.have}/${s.need}`).join(", ")}` : hasCrew ? `${row.crew.length} crew` : "No crew"}
+                                                                        </Badge>
                                                                         <Badge size="sm" color={hasKit ? KIT_COLORS.assigned : KIT_COLORS.missing}>{hasKit ? (kitOut ? `${kitOut} out` : "Returned") : "No kit"}</Badge>
                                                                     </div>
                                                                 </div>
@@ -523,15 +564,21 @@ export default function PhotographyEventsPage() {
                                                                 </dl>
                                                                 <div className="space-y-1">
                                                                     <div className="text-xs font-medium text-tertiary">Crew</div>
-                                                                    {hasCrew ? (
+                                                                    {hasCrew || isShort ? (
                                                                         <ul className="space-y-1">
                                                                             {row.crew.map((member) => (
                                                                                 <li key={`${member.crewId}-${member.role}`} className="flex items-center justify-between gap-2 rounded-md border border-secondary px-2 py-1.5 text-xs">
                                                                                     <span className="min-w-0 truncate text-primary">{member.crewName}</span>
                                                                                     <span className="flex shrink-0 items-center gap-1">
-                                                                                        <Badge size="sm" color={CREW_COLORS.assigned}>{member.role ? roleLabel(member.role) : "Crew"}</Badge>
+                                                                                        <Badge size="sm" color={isShort ? "error" : CREW_COLORS.assigned}>{member.role ? roleLabel(member.role) : "Crew"}</Badge>
                                                                                         {member.callTime ? <span className="text-tertiary">{member.callTime}</span> : null}
                                                                                     </span>
+                                                                                </li>
+                                                                            ))}
+                                                                            {shortfall.map((entry) => (
+                                                                                <li key={`short-${entry.role}`} className="flex items-center justify-between gap-2 rounded-md border border-error_subtle px-2 py-1.5 text-xs">
+                                                                                    <span className="text-error-primary">Missing {roleLabel(entry.role)}</span>
+                                                                                    <Badge size="sm" color="error">{entry.have}/{entry.need}</Badge>
                                                                                 </li>
                                                                             ))}
                                                                         </ul>
@@ -593,13 +640,20 @@ export default function PhotographyEventsPage() {
                             ) : (
                                 <div className="space-y-4">
                                     <div className="rounded-lg bg-secondary px-4 py-3 text-sm text-secondary">
-                                        Payments belong to a booking rather than an individual event, so all payments for each booking in
-                                        this date range are listed here.
+                                        Payments belong to a booking rather than an individual event. <strong>Cr</strong> is money
+                                        received from the client, <strong>Dr</strong> is money paid out for services — profit is Cr − Dr.
                                     </div>
 
                                     {bookingsInView.map((booking) => {
                                         const rows = paymentsByBooking.get(booking.bookingId) || [];
-                                        const paid = rows.reduce((sum, payment) => sum + Number(payment?.amount || 0), 0);
+                                        // Credits are client receipts, debits are service payouts.
+                                        const credit = rows
+                                            .filter((payment) => payment?.paymentType !== "Dr")
+                                            .reduce((sum, payment) => sum + Number(payment?.amount || 0), 0);
+                                        const debit = rows
+                                            .filter((payment) => payment?.paymentType === "Dr")
+                                            .reduce((sum, payment) => sum + Number(payment?.amount || 0), 0);
+                                        const profit = credit - debit;
                                         return (
                                             <section key={booking.bookingId} className="overflow-hidden rounded-lg border border-secondary">
                                                 <header className="flex flex-wrap items-center justify-between gap-2 bg-secondary px-4 py-3">
@@ -613,9 +667,19 @@ export default function PhotographyEventsPage() {
                                                         </button>
                                                         <div className="text-xs text-tertiary">{booking.clientName || "-"}</div>
                                                     </div>
-                                                    <div className="text-right">
-                                                        <div className="text-xs text-tertiary">Paid</div>
-                                                        <div className="text-sm font-semibold text-primary">{inr(paid)}</div>
+                                                    <div className="flex flex-wrap items-center gap-4 text-right">
+                                                        <div>
+                                                            <div className="text-xs text-tertiary">Cr</div>
+                                                            <div className="text-sm font-semibold text-success-primary">{inr(credit)}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-xs text-tertiary">Dr</div>
+                                                            <div className="text-sm font-semibold text-error-primary">{inr(debit)}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-xs text-tertiary">Profit</div>
+                                                            <div className={`text-sm font-semibold ${profit < 0 ? "text-error-primary" : "text-primary"}`}>{inr(profit)}</div>
+                                                        </div>
                                                     </div>
                                                 </header>
                                                 {rows.length ? (
@@ -625,21 +689,32 @@ export default function PhotographyEventsPage() {
                                                                 <tr className="border-b border-secondary">
                                                                     <th className="px-4 py-2 font-semibold text-secondary">Receipt</th>
                                                                     <th className="px-4 py-2 font-semibold text-secondary">Date</th>
+                                                                    <th className="px-4 py-2 font-semibold text-secondary">Type</th>
                                                                     <th className="px-4 py-2 font-semibold text-secondary">Mode</th>
                                                                     <th className="px-4 py-2 font-semibold text-secondary">Remarks</th>
                                                                     <th className="px-4 py-2 text-right font-semibold text-secondary">Amount</th>
                                                                 </tr>
                                                             </thead>
                                                             <tbody>
-                                                                {rows.map((payment) => (
-                                                                    <tr key={payment.id} className="border-b border-secondary last:border-b-0">
-                                                                        <td className="px-4 py-2 text-primary">{payment?.receiptNo || "-"}</td>
-                                                                        <td className="px-4 py-2 text-tertiary">{formatDateTime(payment?.paymentDate)}</td>
-                                                                        <td className="px-4 py-2 text-tertiary">{payment?.paymentStore?.title || "-"}</td>
-                                                                        <td className="px-4 py-2 text-tertiary">{payment?.remarks || "-"}</td>
-                                                                        <td className="px-4 py-2 text-right font-medium text-primary">{inr(payment?.amount)}</td>
-                                                                    </tr>
-                                                                ))}
+                                                                {rows.map((payment) => {
+                                                                    const isDebit = payment?.paymentType === "Dr";
+                                                                    return (
+                                                                        <tr key={payment.id} className="border-b border-secondary last:border-b-0">
+                                                                            <td className="px-4 py-2 text-primary">{payment?.receiptNo || "-"}</td>
+                                                                            <td className="px-4 py-2 text-tertiary">{formatDateTime(payment?.paymentDate)}</td>
+                                                                            <td className="px-4 py-2">
+                                                                                <Badge size="sm" color={isDebit ? "error" : "success"}>
+                                                                                    {isDebit ? "Dr · Service" : "Cr · Company"}
+                                                                                </Badge>
+                                                                            </td>
+                                                                            <td className="px-4 py-2 text-tertiary">{payment?.paymentStore?.title || "-"}</td>
+                                                                            <td className="px-4 py-2 text-tertiary">{payment?.remarks || "-"}</td>
+                                                                            <td className={`px-4 py-2 text-right font-medium ${isDebit ? "text-error-primary" : "text-primary"}`}>
+                                                                                {isDebit ? "−" : ""}{inr(payment?.amount)}
+                                                                            </td>
+                                                                        </tr>
+                                                                    );
+                                                                })}
                                                             </tbody>
                                                         </table>
                                                     </div>
@@ -650,9 +725,22 @@ export default function PhotographyEventsPage() {
                                         );
                                     })}
 
-                                    <div className="flex items-center justify-end gap-3 rounded-lg bg-secondary px-4 py-3">
-                                        <span className="text-sm text-tertiary">Total received across these bookings</span>
-                                        <span className="text-base font-semibold text-primary">{inr(totalPaid)}</span>
+                                    <div className="flex flex-wrap items-center justify-end gap-5 rounded-lg bg-secondary px-4 py-3">
+                                        <span className="mr-auto text-sm text-tertiary">Totals across these bookings</span>
+                                        <span className="flex items-center gap-2 text-sm">
+                                            <span className="text-tertiary">Cr</span>
+                                            <span className="font-semibold text-success-primary">{inr(ledgerTotals.credit)}</span>
+                                        </span>
+                                        <span className="flex items-center gap-2 text-sm">
+                                            <span className="text-tertiary">Dr</span>
+                                            <span className="font-semibold text-error-primary">{inr(ledgerTotals.debit)}</span>
+                                        </span>
+                                        <span className="flex items-center gap-2 text-sm">
+                                            <span className="text-tertiary">Profit</span>
+                                            <span className={`text-base font-semibold ${ledgerTotals.profit < 0 ? "text-error-primary" : "text-primary"}`}>
+                                                {inr(ledgerTotals.profit)}
+                                            </span>
+                                        </span>
                                     </div>
                                 </div>
                             )}

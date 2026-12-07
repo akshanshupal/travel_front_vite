@@ -86,6 +86,20 @@ const permissionSections: PermissionSection[] = [
         ],
     },
     {
+        label: "Photography",
+        nodes: [
+            { label: "Client", resource: "photographyclient" },
+            { label: "Estimate", resource: "photographyestimate" },
+            { label: "Bookings", resource: "photographybooking" },
+            { label: "Crew", resource: "photographycrew" },
+            { label: "Inventory", resource: "photographyinventory" },
+            { label: "Template", resource: "photographytemplate" },
+            { label: "Deliverables", resource: "photographydeliverable" },
+            // Uses the shared payment-store permission, matching the route mapping.
+            { label: "Payment Store", resource: "paymentstore" },
+        ],
+    },
+    {
         label: "Packages",
         nodes: [
             { label: "Package", resource: "package" },

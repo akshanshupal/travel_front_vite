@@ -13,6 +13,17 @@ export const createPhotographyPayment = async (payload: Record<string, unknown>)
     return await fetchWithToken("/api/photography-payment", payload, { method: "POST" });
 };
 
+/**
+ * Per-booking credits, debits and profit.
+ * Credits are client receipts, debits are service payouts, profit = Cr − Dr.
+ */
+export const getPhotographyProfitSummary = async (params: Record<string, unknown> = {}) => {
+    return await fetchWithToken("/api/photography-payment-profit", params);
+};
+
+/** Where a payment sits in the ledger. */
+export type PaymentDirection = "paymentToCompany" | "paymentForService";
+
 export const updatePhotographyPaymentById = async (id: string, payload: Record<string, unknown>) => {
     return await fetchWithToken(`/api/photography-payment/${id}`, payload, { method: "PUT" });
 };

@@ -79,6 +79,9 @@ const getUploadUrl = (response: any) => {
 
 const asArray = (value: any) => (Array.isArray(value) ? value : []);
 
+const inr = (value: number) =>
+    `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 type AssignmentRow = {
     crew: string;
     role: string;
@@ -139,6 +142,8 @@ export default function PhotographyBookingViewPage() {
         paymentStore: "",
         remarks: "",
         paymentImg: "",
+        // Client receipt by default; switch to service payout for expenses.
+        paymentTo: "paymentToCompany",
     });
     const [paymentError, setPaymentError] = useState("");
 
@@ -285,7 +290,10 @@ export default function PhotographyBookingViewPage() {
             setPaymentError("Payment amount should be greater than 0");
             return;
         }
-        if (amount > pendingAmount) {
+        // Only client receipts are capped by the outstanding balance; a service
+        // payout (debit) is an expense and can exceed it.
+        const isCredit = paymentForm.paymentTo !== "paymentForService";
+        if (isCredit && amount > pendingAmount) {
             setPaymentError(`Payment amount cannot be greater than pending amount (₹${pendingAmount.toFixed(2)})`);
             return;
         }
@@ -306,6 +314,8 @@ export default function PhotographyBookingViewPage() {
                 paymentStore: paymentForm.paymentStore || undefined,
                 remarks: paymentForm.remarks || "",
                 paymentImg,
+                // Ledger direction: client receipt (Cr) or service payout (Dr).
+                paymentTo: paymentForm.paymentTo || "paymentToCompany",
             });
             setPaymentModalOpen(false);
             await Promise.all([loadBooking(), loadPayments()]);
@@ -323,6 +333,18 @@ export default function PhotographyBookingViewPage() {
 
     // ---- Crew assignment helpers ----
     const crewById = useMemo(() => new Map(crewMembers.map((member) => [String(member.id), member])), [crewMembers]);
+
+    /** Credits (client paid), debits (service payouts) and profit = Cr − Dr. */
+    const paymentTotals = useMemo(() => {
+        let credit = 0;
+        let debit = 0;
+        payments.forEach((payment) => {
+            // Legacy rows predate paymentType and are treated as client credits.
+            if (payment?.paymentType === "Dr") debit += Number(payment?.amount || 0);
+            else credit += Number(payment?.amount || 0);
+        });
+        return { credit, debit, profit: credit - debit };
+    }, [payments]);
 
     const assignedCrewIds = (event: EditableEvent) =>
         Array.from(new Set(event.assignments.map((assignment) => assignment.crew).filter(Boolean)));
@@ -764,51 +786,83 @@ export default function PhotographyBookingViewPage() {
                             {loading ? (
                                 <div className="text-sm text-tertiary">Loading payments...</div>
                             ) : (
-                                <FloatingHeaderTable className="rounded border border-secondary">
-                                    <table className="w-full border-collapse text-left text-sm">
-                                        <thead>
-                                            <tr className="border-b border-secondary">
-                                                <th className="sticky left-0 z-20 bg-secondary px-3 py-2 font-semibold text-primary shadow-[4px_0_8px_-6px_rgba(0,0,0,0.35)]">Receipt</th>
-                                                <th className="bg-secondary px-3 py-2 font-semibold text-primary">Payment Date</th>
-                                                <th className="bg-secondary px-3 py-2 font-semibold text-primary">Amount</th>
-                                                <th className="bg-secondary px-3 py-2 font-semibold text-primary">Payment Mode</th>
-                                                <th className="bg-secondary px-3 py-2 font-semibold text-primary">Remarks</th>
-                                                <th className="sticky right-0 z-20 border-l border-secondary bg-secondary px-3 py-2 font-semibold text-primary shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.35)]">Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {asArray(payments).map((payment: any) => (
-                                                <tr key={payment.id} className="border-b border-secondary">
-                                                    <td className="sticky left-0 z-10 bg-primary px-3 py-2 text-primary shadow-[4px_0_8px_-6px_rgba(0,0,0,0.35)]">{payment?.receiptNo || "-"}</td>
-                                                    <td className="px-3 py-2 text-primary">{formatDateTime(payment?.paymentDate)}</td>
-                                                    <td className="px-3 py-2 text-primary">₹{Number(payment?.amount || 0).toFixed(2)}</td>
-                                                    <td className="px-3 py-2 text-primary">{payment?.paymentStore?.title || "-"}</td>
-                                                    <td className="px-3 py-2 text-primary">{payment?.remarks || "-"}</td>
-                                                    <td className="sticky right-0 z-10 border-l border-secondary bg-primary px-3 py-2 text-primary shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.35)]">
-                                                        <div className="flex gap-1.5">
-                                                            <Button
-                                                                color="secondary"
-                                                                onClick={() => window.open(`/photography/payments-receipt/${payment?.id}`, "_blank")}
-                                                            >
-                                                                Receipt
-                                                            </Button>
-                                                            <Button color="secondary" onClick={() => openReceiptMail(String(payment?.id || ""))}>
-                                                                Mail
-                                                            </Button>
-                                                        </div>
-                                                    </td>
+                                <>
+                                    {/* Ledger totals: credits in, debits out, profit = Cr − Dr. */}
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                        <div className="rounded-lg border border-secondary bg-primary p-3">
+                                            <div className="text-xs text-tertiary">Credits (client paid)</div>
+                                            <div className="mt-0.5 text-lg font-semibold text-success-primary">{inr(paymentTotals.credit)}</div>
+                                        </div>
+                                        <div className="rounded-lg border border-secondary bg-primary p-3">
+                                            <div className="text-xs text-tertiary">Debits (service paid)</div>
+                                            <div className="mt-0.5 text-lg font-semibold text-error-primary">{inr(paymentTotals.debit)}</div>
+                                        </div>
+                                        <div className="rounded-lg border border-secondary bg-primary p-3">
+                                            <div className="text-xs text-tertiary">Profit</div>
+                                            <div className={`mt-0.5 text-lg font-semibold ${paymentTotals.profit < 0 ? "text-error-primary" : "text-primary"}`}>
+                                                {inr(paymentTotals.profit)}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <FloatingHeaderTable className="rounded border border-secondary">
+                                        <table className="w-full border-collapse text-left text-sm">
+                                            <thead>
+                                                <tr className="border-b border-secondary">
+                                                    <th className="sticky left-0 z-20 bg-secondary px-3 py-2 font-semibold text-primary shadow-[4px_0_8px_-6px_rgba(0,0,0,0.35)]">Receipt</th>
+                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Payment Date</th>
+                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Type</th>
+                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Amount</th>
+                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Payment Mode</th>
+                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Remarks</th>
+                                                    <th className="sticky right-0 z-20 border-l border-secondary bg-secondary px-3 py-2 font-semibold text-primary shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.35)]">Actions</th>
                                                 </tr>
-                                            ))}
-                                            {asArray(payments).length === 0 ? (
-                                                <tr>
-                                                    <td colSpan={6} className="px-3 py-3 text-tertiary">
-                                                        No payments found.
-                                                    </td>
-                                                </tr>
-                                            ) : null}
-                                        </tbody>
-                                    </table>
-                                </FloatingHeaderTable>
+                                            </thead>
+                                            <tbody>
+                                                {asArray(payments).map((payment: any) => {
+                                                    // Legacy rows have no paymentType and are client credits.
+                                                    const isDebit = payment?.paymentType === "Dr";
+                                                    return (
+                                                        <tr key={payment.id} className="border-b border-secondary">
+                                                            <td className="sticky left-0 z-10 bg-primary px-3 py-2 text-primary shadow-[4px_0_8px_-6px_rgba(0,0,0,0.35)]">{payment?.receiptNo || "-"}</td>
+                                                            <td className="px-3 py-2 text-primary">{formatDateTime(payment?.paymentDate)}</td>
+                                                            <td className="px-3 py-2">
+                                                                <Badge size="sm" color={isDebit ? "error" : "success"}>
+                                                                    {isDebit ? "Dr · Service" : "Cr · Company"}
+                                                                </Badge>
+                                                            </td>
+                                                            <td className={`px-3 py-2 font-medium ${isDebit ? "text-error-primary" : "text-primary"}`}>
+                                                                {isDebit ? "−" : ""}₹{Number(payment?.amount || 0).toFixed(2)}
+                                                            </td>
+                                                            <td className="px-3 py-2 text-primary">{payment?.paymentStore?.title || "-"}</td>
+                                                            <td className="px-3 py-2 text-primary">{payment?.remarks || "-"}</td>
+                                                            <td className="sticky right-0 z-10 border-l border-secondary bg-primary px-3 py-2 text-primary shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.35)]">
+                                                                <div className="flex gap-1.5">
+                                                                    <Button
+                                                                        color="secondary"
+                                                                        onClick={() => window.open(`/photography/payments-receipt/${payment?.id}`, "_blank")}
+                                                                    >
+                                                                        Receipt
+                                                                    </Button>
+                                                                    <Button color="secondary" onClick={() => openReceiptMail(String(payment?.id || ""))}>
+                                                                        Mail
+                                                                    </Button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                                {asArray(payments).length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={7} className="px-3 py-3 text-tertiary">
+                                                            No payments found.
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
+                                            </tbody>
+                                        </table>
+                                    </FloatingHeaderTable>
+                                </>
                             )}
                         </Tabs.Panel>
                         <Tabs.Panel id="crew" className="mt-4 space-y-4">
@@ -1093,8 +1147,24 @@ export default function PhotographyBookingViewPage() {
                     <Dialog>
                         {({ close }) => (
                             <div className="space-y-4 p-4">
-                                <h3 className="text-base font-semibold">Add Client Payment</h3>
+                                <div>
+                                    <h3 className="text-base font-semibold">Add Payment</h3>
+                                    <p className="mt-0.5 text-xs text-tertiary">
+                                        Received from the client (Cr) or paid out for services (Dr). Profit is credits minus debits.
+                                    </p>
+                                </div>
                                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    <Select
+                                        label="Payment For *"
+                                        selectedKey={paymentForm.paymentTo}
+                                        onSelectionChange={(key) => setPaymentForm((prev: any) => ({ ...prev, paymentTo: String(key) }))}
+                                        items={[
+                                            { id: "paymentToCompany", label: "To Company (client payment · Cr)" },
+                                            { id: "paymentForService", label: "For Service (payout · Dr)" },
+                                        ]}
+                                    >
+                                        {(item) => <Select.Item id={item.id}>{item.label}</Select.Item>}
+                                    </Select>
                                     <Input
                                         label="Payment Date *"
                                         type="datetime-local"
@@ -1102,7 +1172,11 @@ export default function PhotographyBookingViewPage() {
                                         onChange={(value) => setPaymentForm((prev: any) => ({ ...prev, paymentDate: value }))}
                                     />
                                     <Input
-                                        label={`Amount * (Pending ₹${Number(booking?.pendingAmount || 0).toFixed(2)})`}
+                                        label={
+                                            paymentForm.paymentTo === "paymentForService"
+                                                ? "Amount * (service payout)"
+                                                : `Amount * (Pending ₹${Number(booking?.pendingAmount || 0).toFixed(2)})`
+                                        }
                                         type="number"
                                         value={String(paymentForm.amount || "")}
                                         onChange={(value) => setPaymentForm((prev: any) => ({ ...prev, amount: value }))}
