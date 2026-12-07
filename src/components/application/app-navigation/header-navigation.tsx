@@ -154,30 +154,46 @@ export const HeaderNavigationBase = ({
         const isActive = item.current || item.items?.some((child) => matchesPath(child, pathname));
 
         if (item.items && item.items.length > 0) {
+            // Rendered inside a Popover so it escapes the nav's horizontal scroller —
+            // an `overflow-x-auto` container also clips vertically (`overflow-y` becomes
+            // `auto`), which previously hid this dropdown entirely.
             return (
-                <li key={item.label} className="relative py-0.5 group">
-                    <AriaButton
-                        onPress={() => navigate(item.href)}
-                        className={cx(
-                            "group flex items-center rounded-md bg-primary px-3 py-2 outline-focus-ring transition duration-100 ease-linear select-none hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2",
-                            isActive && "bg-active hover:bg-secondary_hover text-brand-secondary",
-                        )}
-                    >
-                        {item.icon && <item.icon aria-hidden="true" className="mr-2 size-5 shrink-0 text-fg-quaternary transition-inherit-all" />}
-                        <span
+                <DialogTrigger key={item.label}>
+                    <li className="relative py-0.5">
+                        <AriaButton
                             className={cx(
-                                "text-md font-medium text-secondary transition-inherit-all group-hover:text-secondary_hover",
-                                isActive && "text-brand-secondary font-semibold",
+                                "group flex cursor-pointer items-center rounded-md bg-primary px-3 py-2 outline-focus-ring transition duration-100 ease-linear select-none hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2",
+                                isActive && "bg-active hover:bg-secondary_hover text-brand-secondary",
                             )}
                         >
-                            {item.label}
-                        </span>
-                        <ChevronDown className="ml-2 size-4 text-fg-quaternary transition-inherit-all" />
-                    </AriaButton>
-                    <div className="absolute left-0 top-full z-50 mt-2 hidden min-w-56 rounded-lg border border-secondary bg-primary shadow-lg group-hover:block group-focus-within:block before:absolute before:-top-2 before:left-0 before:h-2 before:w-full before:content-['']">
-                        <ul className="max-h-80 overflow-y-auto py-2">{item.items.map((child) => renderDropdownItem(child))}</ul>
-                    </div>
-                </li>
+                            {item.icon && <item.icon aria-hidden="true" className="mr-2 size-5 shrink-0 text-fg-quaternary transition-inherit-all" />}
+                            <span
+                                className={cx(
+                                    "text-md font-medium text-secondary transition-inherit-all group-hover:text-secondary_hover",
+                                    isActive && "text-brand-secondary font-semibold",
+                                )}
+                            >
+                                {item.label}
+                            </span>
+                            <ChevronDown className="ml-2 size-4 text-fg-quaternary transition-inherit-all" />
+                        </AriaButton>
+                    </li>
+                    <Popover
+                        placement="bottom left"
+                        offset={8}
+                        className={({ isEntering, isExiting }) =>
+                            cx(
+                                "z-50 will-change-transform",
+                                isEntering && "duration-150 ease-out animate-in fade-in",
+                                isExiting && "duration-100 ease-in animate-out fade-out",
+                            )
+                        }
+                    >
+                        <ul className="max-h-80 min-w-56 overflow-y-auto rounded-lg border border-secondary bg-primary py-2 shadow-lg">
+                            {item.items?.map((child) => renderDropdownItem(child))}
+                        </ul>
+                    </Popover>
+                </DialogTrigger>
             );
         }
 

@@ -4,6 +4,8 @@ import type { TextAreaProps as AriaTextAreaProps, TextFieldProps as AriaTextFiel
 import { TextArea as AriaTextArea, TextField as AriaTextField } from "react-aria-components";
 import { HintText } from "@/components/base/input/hint-text";
 import { Label } from "@/components/base/input/label";
+import { SpellingHints } from "@/components/base/spelling/spelling-hints";
+import { useSpellcheck } from "@/hooks/use-spellcheck";
 import { cx } from "@/utils/cx";
 
 // Creates a data URL for an SVG resize handle with a given color.
@@ -19,6 +21,8 @@ export const TextAreaBase = ({ className, ...props }: TextAreaBaseProps) => {
     return (
         <AriaTextArea
             {...props}
+            spellCheck={props.spellCheck ?? true}
+            autoCorrect={props.autoCorrect ?? "on"}
             style={
                 {
                     "--resize-handle-bg": getResizeHandleBg("#D5D7DA"),
@@ -67,6 +71,12 @@ interface TextFieldProps extends AriaTextFieldProps {
     rows?: number;
     /** Visible width of textarea in columns. */
     cols?: number;
+    /**
+     * Show inline offline spelling suggestions while typing.
+     * Requires a controlled value so an accepted fix can be written back.
+     * @default true
+     */
+    spellSuggestions?: boolean;
 }
 
 export const TextArea = ({
@@ -80,8 +90,15 @@ export const TextArea = ({
     className,
     rows,
     cols,
+    spellSuggestions = true,
     ...props
 }: TextFieldProps) => {
+    // Suggestions need a controlled value so an accepted fix can be written back.
+    const controlledValue = typeof (props as any).value === "string" ? ((props as any).value as string) : "";
+    const controlledOnChange = (props as any).onChange as ((value: string) => void) | undefined;
+    const spellEnabled = spellSuggestions && Boolean(controlledOnChange) && controlledValue.length > 0;
+    const { issues, isChecking } = useSpellcheck(controlledValue, spellEnabled);
+
     return (
         <AriaTextField
             {...props}
@@ -100,6 +117,15 @@ export const TextArea = ({
                     <TextAreaBase placeholder={placeholder} className={textAreaClassName} ref={textAreaRef} rows={rows} cols={cols} />
 
                     {hint && <HintText isInvalid={isInvalid}>{hint}</HintText>}
+
+                    {spellEnabled ? (
+                        <SpellingHints
+                            issues={issues}
+                            isChecking={isChecking}
+                            value={controlledValue}
+                            onApply={(nextValue) => controlledOnChange?.(nextValue)}
+                        />
+                    ) : null}
                 </>
             )}
         </AriaTextField>

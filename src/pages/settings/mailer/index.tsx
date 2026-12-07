@@ -392,10 +392,8 @@ export default function SettingsMailerListPage() {
                         ariaLabel="Mailer list"
                         columns={columns}
                         items={items}
-                       
                         loading={loading}
                         skeletonRows={5}
-                        className="min-w-[820px]"
                     >
                         {(item) => (
                             <Table.Row id={getItemId(item)} columns={columns}>

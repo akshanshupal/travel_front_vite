@@ -1,4 +1,5 @@
 import { fetchWithOutToken, fetchWithToken } from "@/utils/fetchApi";
+import { useStoreLogin } from "@/store/login";
 
 export const getPhotographyPayments = async (params: Record<string, unknown> = {}) => {
     return await fetchWithToken("/api/photography-payment", params);
@@ -20,6 +21,15 @@ export const deletePhotographyPaymentById = async (id: string) => {
     return await fetchWithToken(`/api/photography-payment/${id}`, {}, { method: "DELETE" });
 };
 
+/**
+ * Receipt data.
+ *
+ * The endpoint is public (so a receipt link works without a session), but it is also
+ * called from inside the app while signed in. Sending the token when present keeps
+ * both paths working — the backend scopes records by the caller's company.
+ */
 export const getPhotographyPaymentReceipt = async (id: string) => {
+    const token = useStoreLogin.getState().authToken;
+    if (token) return await fetchWithToken(`/api/photography-payment/receipt/${id}`);
     return await fetchWithOutToken(`/api/photography-payment/receipt/${id}`);
 };

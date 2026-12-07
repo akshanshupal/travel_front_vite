@@ -4,6 +4,8 @@ import type { InputProps as AriaInputProps, TextFieldProps as AriaTextFieldProps
 import { Group as AriaGroup, Input as AriaInput, TextField as AriaTextField } from "react-aria-components";
 import { HintText } from "@/components/base/input/hint-text";
 import { Label } from "@/components/base/input/label";
+import { SpellingHints } from "@/components/base/spelling/spelling-hints";
+import { useSpellcheck } from "@/hooks/use-spellcheck";
 import { Tooltip, TooltipTrigger } from "@/components/base/tooltip/tooltip";
 import { cx, sortCx } from "@/utils/cx";
 
@@ -120,6 +122,16 @@ export const InputBase = ({
                 {...(inputProps as AriaInputProps)}
                 ref={ref}
                 placeholder={placeholder}
+                spellCheck={
+                    String(
+                        inputProps.spellCheck ??
+                            (!inputProps.type || inputProps.type === "text" || inputProps.type === "search"),
+                    ) as "true" | "false"
+                }
+                autoCorrect={
+                    inputProps.autoCorrect ??
+                    (!inputProps.type || inputProps.type === "text" || inputProps.type === "search" ? "on" : "off")
+                }
                 className={cx(
                     "m-0 w-full bg-transparent text-md text-primary ring-0 outline-hidden placeholder:text-placeholder autofill:rounded-lg autofill:text-primary dark:[color-scheme:dark]",
                     isDisabled && "cursor-not-allowed text-disabled",
@@ -221,6 +233,12 @@ TextField.displayName = "TextField";
 interface InputProps extends InputBaseProps, BaseProps {
     /** Whether to hide required indicator from label */
     hideRequiredIndicator?: boolean;
+    /**
+     * Show inline offline spelling suggestions while typing.
+     * Applies only to controlled, single-line text fields.
+     * @default true
+     */
+    spellSuggestions?: boolean;
 }
 
 export const Input = ({
@@ -239,10 +257,18 @@ export const Input = ({
     inputClassName,
     wrapperClassName,
     tooltipClassName,
+    spellSuggestions = true,
     ...props
 }: InputProps & Omit<React.InputHTMLAttributes<HTMLInputElement>, "size" | "value" | "onChange" | "defaultValue">) => {
     const { type, onKeyDown, min, max, step, pattern, maxLength, minLength, ...textFieldProps } = props;
-    
+
+    // Suggestions need a controlled value so an accepted fix can be written back.
+    const controlledValue = typeof (props as any).value === "string" ? ((props as any).value as string) : "";
+    const controlledOnChange = (props as any).onChange as ((value: string) => void) | undefined;
+    const isTextType = !type || type === "text" || type === "search";
+    const spellEnabled = spellSuggestions && isTextType && Boolean(controlledOnChange) && controlledValue.length > 0;
+    const { issues, isChecking } = useSpellcheck(controlledValue, spellEnabled);
+
     return (
         <TextField aria-label={!label ? placeholder : undefined} {...textFieldProps} className={className}>
             {({ isRequired, isInvalid }) => (
@@ -274,6 +300,15 @@ export const Input = ({
                     />
 
                     {hint && <HintText isInvalid={isInvalid}>{hint}</HintText>}
+
+                    {spellEnabled ? (
+                        <SpellingHints
+                            issues={issues}
+                            isChecking={isChecking}
+                            value={controlledValue}
+                            onApply={(nextValue) => controlledOnChange?.(nextValue)}
+                        />
+                    ) : null}
                 </>
             )}
         </TextField>

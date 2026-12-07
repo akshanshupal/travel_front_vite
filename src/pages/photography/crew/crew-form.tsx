@@ -269,6 +269,8 @@ export default function PhotographyCrewFormPage({ mode }: { mode: "add" | "edit"
                                         <Checkbox key={role} label={roleLabel(role)} isSelected={form.roles.includes(role)} onChange={() => toggleRole(role)} />
                                     ))}
                                 </div>
+                                {/* Drone/gimbal are equipment, not roles — note them here if a member operates them. */}
+                                <p className="text-xs text-tertiary">Drone and gimbal are equipment add-ons issued per event; mention operating them in Notes.</p>
                                 {errors.roles ? <div className="text-sm text-error">{errors.roles}</div> : null}
                             </div>
                             <Input

@@ -3,11 +3,17 @@ import { useNavigate } from "react-router";
 import { DefaultLayout } from "@/layouts/DefaultLayout";
 import { TableCard } from "@/components/application/table/table";
 import { Badge } from "@/components/base/badges/badges";
+import { cx } from "@/utils/cx";
 import { Button } from "@/components/base/buttons/button";
 import { useStoreSnackbar } from "@/store/snackbar";
 import { getPhotographyTimetable } from "@/utils/services/photographyBookingService";
 import { ArrowLeft, ArrowRight } from "@untitledui/icons";
 import { employmentLabel, roleLabel } from "@/pages/photography/crew";
+import {
+    ASSIGNMENT_LEGEND,
+    CREW_COLORS,
+    HEAD_COLORS,
+} from "@/pages/photography/shared/event-status";
 
 type Engagement = {
     crewId: string;
@@ -23,6 +29,7 @@ type Engagement = {
     eventDate: string;
     dateKey: string;
     timing: string;
+    head: { id: string; name: string } | null;
 };
 
 type UnassignedEvent = {
@@ -230,6 +237,15 @@ export default function PhotographyTimetablePage() {
                         </div>
                     }
                 />
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary px-3 py-2">
+                    <span className="text-xs font-medium text-tertiary">Colour key</span>
+                    {ASSIGNMENT_LEGEND.map((item) => (
+                        <Badge key={item.label} size="sm" color={item.color}>
+                            {item.label}
+                        </Badge>
+                    ))}
+                </div>
+
                 <div className="space-y-4 bg-primary px-4 py-5 md:px-6">
                     {view === "week" ? (
                         <>
@@ -275,13 +291,31 @@ export default function PhotographyTimetablePage() {
                                                                     key={entryIndex}
                                                                     type="button"
                                                                     onClick={() => navigate(`/photography/booking/view/${entry.bookingId}`)}
-                                                                    className="mb-1 w-full rounded border border-brand-200 bg-brand-50 px-2 py-1 text-left text-xs hover:bg-brand-100"
+                                                                    className={cx(
+                                                                        "mb-1 w-full rounded border px-2 py-1 text-left text-xs transition",
+                                                                        // Head engagements use the same colour as the Events page.
+                                                                        entry.head?.id && entry.head.id === entry.crewId
+                                                                            ? "border-brand-200 bg-brand-50 hover:bg-brand-100"
+                                                                            : "border-blue-200 bg-blue-50 hover:bg-blue-100",
+                                                                    )}
                                                                 >
-                                                                    <div className="font-semibold text-brand-700">{entry.callTime || entry.timing || "All day"}</div>
-                                                                    <div className="truncate text-primary">{entry.eventTitle}</div>
-                                                                    <div className="truncate text-tertiary">
-                                                                        {entry.role ? roleLabel(entry.role) : ""} • {entry.clientName}
+                                                                    <div className="flex items-center justify-between gap-1">
+                                                                        <span className="font-semibold text-brand-700">
+                                                                            {entry.callTime || entry.timing || "All day"}
+                                                                        </span>
+                                                                        <Badge
+                                                                            size="sm"
+                                                                            color={
+                                                                                entry.head?.id && entry.head.id === entry.crewId
+                                                                                    ? HEAD_COLORS.assigned
+                                                                                    : CREW_COLORS.assigned
+                                                                            }
+                                                                        >
+                                                                            {entry.head?.id && entry.head.id === entry.crewId ? "Head" : roleLabel(entry.role) || "Crew"}
+                                                                        </Badge>
                                                                     </div>
+                                                                    <div className="truncate text-primary">{entry.eventTitle}</div>
+                                                                    <div className="truncate text-tertiary">{entry.clientName}</div>
                                                                 </button>
                                                             ))}
                                                         </td>

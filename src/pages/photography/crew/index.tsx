@@ -10,8 +10,18 @@ import { Button } from "@/components/base/buttons/button";
 import { getPhotographyCrew } from "@/utils/services/photographyCrewService";
 import { Edit01, Eye, Plus, RefreshCw01, SearchLg } from "@untitledui/icons";
 
-export const CREW_ROLES = ["photographer", "videographer", "drone", "gimbal"] as const;
+// Only roles a person is assigned to. Drone and gimbal are equipment add-ons —
+// any photographer or videographer can operate them, so they carry a required count
+// but never their own crew assignment row.
+export const CREW_ROLES = ["photographer", "videographer"] as const;
 export type CrewRole = (typeof CREW_ROLES)[number];
+
+/** Equipment add-on requirement keys (quantity only, no operator). */
+export const EQUIPMENT_ADDONS = ["drone", "gimbal"] as const;
+export type EquipmentAddon = (typeof EQUIPMENT_ADDONS)[number];
+
+/** Every requirement key, crew first then add-ons. */
+export const REQUIREMENT_KEYS = [...CREW_ROLES, ...EQUIPMENT_ADDONS] as const;
 
 export const roleLabel = (role: string) => {
     const labels: Record<string, string> = {

@@ -17,9 +17,10 @@ import {
 import { getPhotographyClients } from "@/utils/services/photographyClientService";
 import { getUser } from "@/utils/services/userService";
 import { getPhotographyDeliverables } from "@/utils/services/photographyDeliverableService";
+import { getPhotographyCompanyInfo } from "@/utils/services/photographyCompanyInfoService";
 import { loadPhotographyTemplates, normalizeRequirements, type CrewRequirements } from "@/pages/photography/shared/templates";
 import { DeliverablesDnd, type DeliverableCollectionItem } from "@/pages/photography/shared/deliverables-dnd";
-import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { Toggle } from "@/components/base/toggle/toggle";
 import { CrewRequirementsEditor } from "@/pages/photography/shared/crew-requirements";
 import { WhatsappSendModal } from "@/pages/photography/shared/whatsapp-send";
 import { formatDurationLabel, formatEventTimingFromStart } from "@/pages/photography/shared/duration";
@@ -98,8 +99,10 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
     const [selectedAgent, setSelectedAgent] = useState((user as any)?.type === "AGENT" ? String((user as any)?.id || "") : "");
     const [estimateDate, setEstimateDate] = useState(toDateInputValue(new Date()));
     const [validUntil, setValidUntil] = useState("");
-    const [gst, setGst] = useState("0");
+    const [gstPercent, setGstPercent] = useState("0");
     const [showBreakup, setShowBreakup] = useState(true);
+    // Photography brand for outgoing messages — never the travel company brand.
+    const [photographyInfo, setPhotographyInfo] = useState<any>(null);
     const [items, setItems] = useState<EstimateItem[]>([]);
 
     const [savedId, setSavedId] = useState(mode === "edit" ? estimateId || "" : "");
@@ -114,22 +117,26 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
     const [mailModalOpen, setMailModalOpen] = useState(false);
 
     const client = useMemo(() => clients.find((item) => item.id === selectedClient), [clients, selectedClient]);
-    const gstValue = useMemo(() => {
-        const parsed = Number(gst || 0);
+    const gstPercentValue = useMemo(() => {
+        const parsed = Number(gstPercent || 0);
         return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-    }, [gst]);
+    }, [gstPercent]);
     const baseAmount = useMemo(() => items.reduce((sum, item) => sum + Number(item.packageCost || 0), 0), [items]);
-    const grandTotal = baseAmount + gstValue;
+    // GST is entered as a percentage; the payable amount is derived and rounded to 2dp.
+    const gstAmount = useMemo(() => Math.round(baseAmount * gstPercentValue) / 100, [baseAmount, gstPercentValue]);
+    const grandTotal = baseAmount + gstAmount;
 
     useEffect(() => {
         const run = async () => {
             try {
-                const [clientsRes, agentsRes, collectionRes, templatesLoaded] = await Promise.all([
+                const [clientsRes, agentsRes, collectionRes, templatesLoaded, photographyRes] = await Promise.all([
                     getPhotographyClients({ limit: "all" }),
                     getUser({ limit: "all", type: "AGENT", select: "name,email,type" }),
                     getPhotographyDeliverables({ limit: "all" }),
                     Promise.resolve(loadPhotographyTemplates()),
+                    getPhotographyCompanyInfo().catch(() => null),
                 ]);
+                setPhotographyInfo((photographyRes as any)?.data ?? photographyRes ?? null);
                 const clientsResolved = clientsRes?.data ?? clientsRes;
                 setClients(Array.isArray(clientsResolved?.data) ? clientsResolved.data : Array.isArray(clientsResolved) ? clientsResolved : []);
                 const agentsResolved = agentsRes?.data ?? agentsRes;
@@ -160,21 +167,24 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
                 setSelectedAgent(String(estimate?.agent?.id || estimate?.agent || ""));
                 setEstimateDate(String(estimate?.estimateDate || "").slice(0, 10));
                 setValidUntil(String(estimate?.validUntil || "").slice(0, 10));
-                setGst(String(Number(estimate?.gst || 0)));
-                setItems(
-                    (estimate?.items || []).map((item: any) => ({
-                        mainEventName: String(item?.mainEventName || ""),
-                        eventDate: String(item?.eventDate || "").slice(0, 10),
-                        startTime: String(item?.startTime || (/^\d{2}:\d{2}$/.test(String(item?.timing || "")) ? item.timing : "")).slice(0, 5),
-                        durationHours: Number(item?.durationHours || 0),
-                        durationMinutes: Number(item?.durationMinutes || 0),
-                        address: String(item?.address || ""),
-                        location: String(item?.location || ""),
-                        deliverables: Array.isArray(item?.deliverables) ? item.deliverables.map((entry: any) => String(entry || "")).filter(Boolean) : [],
-                        requirements: normalizeRequirements(item?.requirements),
-                        packageCost: Number(item?.packageCost || 0),
-                    })),
-                );
+                const loadedItems = (estimate?.items || []).map((item: any) => ({
+                    mainEventName: String(item?.mainEventName || ""),
+                    eventDate: String(item?.eventDate || "").slice(0, 10),
+                    startTime: String(item?.startTime || (/^\d{2}:\d{2}$/.test(String(item?.timing || "")) ? item.timing : "")).slice(0, 5),
+                    durationHours: Number(item?.durationHours || 0),
+                    durationMinutes: Number(item?.durationMinutes || 0),
+                    address: String(item?.address || ""),
+                    location: String(item?.location || ""),
+                    deliverables: Array.isArray(item?.deliverables) ? item.deliverables.map((entry: any) => String(entry || "")).filter(Boolean) : [],
+                    requirements: normalizeRequirements(item?.requirements),
+                    packageCost: Number(item?.packageCost || 0),
+                }));
+                setItems(loadedItems);
+                // The API stores the GST *amount*; recover the percentage for display.
+                const storedGst = Number(estimate?.gst || 0);
+                const loadedBase = loadedItems.reduce((sum: number, item: any) => sum + Number(item.packageCost || 0), 0);
+                setGstPercent(loadedBase > 0 ? String(Math.round((storedGst / loadedBase) * 100 * 100) / 100) : "0");
+                setShowBreakup(estimate?.showBreakup !== false);
             } catch {
                 showSnackbar({ title: "Error", description: "Failed to load estimate", color: "danger" });
             } finally {
@@ -278,8 +288,9 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
                 agent: selectedAgent,
                 estimateDate,
                 validUntil,
-                gst: gstValue,
+                gst: gstAmount,
                 grandTotal,
+                showBreakup,
                 items: buildPayloadItems(),
             });
             const created = response?.data ?? response;
@@ -308,8 +319,9 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
                 agent: selectedAgent,
                 estimateDate,
                 validUntil,
-                gst: gstValue,
+                gst: gstAmount,
                 grandTotal,
+                showBreakup,
                 items: buildPayloadItems(),
             });
             showSnackbar({ title: "Success", description: "Estimate updated", color: "success" });
@@ -330,6 +342,9 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
         const id = await saveEstimate();
         if (id) navigate("/photography/estimate");
     };
+
+    // Photography brand — never the travel company brand.
+    const photographyBrandName = String(photographyInfo?.name || "").trim() || "Capturing Moments";
 
     const buildWhatsappMessage = () => {
         const eventLines = items
@@ -353,7 +368,7 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
             .join("\n\n");
 
         const totalLines = showBreakup
-            ? `💰 Base: ${inr(baseAmount)} | GST: ${inr(gstValue)} | *Total: ${inr(grandTotal)}*`
+            ? `💰 Base: ${inr(baseAmount)} | GST (${gstPercentValue}%): ${inr(gstAmount)} | *Total: ${inr(grandTotal)}*`
             : `💰 *Total: ${inr(grandTotal)}*`;
 
         return [
@@ -362,6 +377,7 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
             `👤 Client: ${client?.name || "-"}`,
             totalLines,
             `\n*Events*\n${eventLines || "-"}`,
+            `— ${photographyBrandName}`,
         ].join("\n\n");
     };
 
@@ -383,7 +399,8 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
             estimateDate,
             validUntil,
             baseAmount,
-            gst: gstValue,
+            gst: gstAmount,
+            gstPercent: gstPercentValue,
             grandTotal,
             showBreakup,
             client: client || null,
@@ -501,7 +518,7 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
         if (step === 1) {
             return (
                 <div className="space-y-4">
-                    {stepHeader("Crew requirements", "How many photographers, videographers, drone and gimbal operators each event needs")}
+                    {stepHeader("Crew & equipment", "Photographer/videographer headcount per event, plus drone and gimbal units to hand out")}
                     {items.map((item, index) =>
                         eventCard(
                             index,
@@ -534,7 +551,7 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
         if (step === 3) {
             return (
                 <div className="space-y-4">
-                    {stepHeader("Pricing & GST", "Package cost per event, GST on the total")}
+                    {stepHeader("Pricing & GST", "Package cost per event and GST as a percentage")}
                     <div className="space-y-3">
                         {items.map((item, index) =>
                             eventCard(
@@ -551,8 +568,15 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
                             ),
                         )}
                     </div>
-                    <div className="grid grid-cols-1 gap-4 rounded-lg border border-secondary p-3 md:grid-cols-3">
-                        <Input label="GST (INR)" type="number" value={gst} onChange={(value) => setGst(String(value))} />
+                    <div className="grid grid-cols-1 gap-4 rounded-lg border border-secondary p-3 md:grid-cols-2 lg:grid-cols-4">
+                        <Input label="GST (%)" type="number" value={gstPercent} onChange={(value) => setGstPercent(String(value))} />
+                        <div className="space-y-1">
+                            <div className="text-xs text-tertiary">GST Amount</div>
+                            <div className="text-sm font-semibold text-primary">{inr(gstAmount)}</div>
+                            <div className="text-xs text-tertiary">
+                                {gstPercentValue}% of {inr(baseAmount)}
+                            </div>
+                        </div>
                         <div className="space-y-1">
                             <div className="text-xs text-tertiary">Base Amount</div>
                             <div className="text-sm font-semibold text-primary">{inr(baseAmount)}</div>
@@ -562,13 +586,21 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
                             <div className="text-base font-semibold text-primary">{inr(grandTotal)}</div>
                         </div>
                     </div>
-                    <div className="rounded-lg border border-secondary p-3">
-                        <Checkbox isSelected={showBreakup} onChange={setShowBreakup}>
-                            Show per-event price breakup to the client (PDF, email and WhatsApp)
-                        </Checkbox>
-                        <div className="mt-1 text-xs text-tertiary">
-                            {showBreakup ? "Client sees the cost of each event." : "Client sees only the grand total."}
+                    <div className="flex items-start justify-between gap-4 rounded-lg border border-secondary p-3">
+                        <div>
+                            <div className="text-sm font-medium text-primary">Client sees only the grand total</div>
+                            <div className="mt-1 text-xs text-tertiary">
+                                {showBreakup
+                                    ? "Off — the client sees the cost of each event on the PDF, email and WhatsApp."
+                                    : "On — the client sees only the grand total."}
+                            </div>
                         </div>
+                        <Toggle
+                            size="sm"
+                            isSelected={!showBreakup}
+                            onChange={(isSelected) => setShowBreakup(!isSelected)}
+                            aria-label="Client sees only the grand total"
+                        />
                     </div>
                 </div>
             );
@@ -639,8 +671,8 @@ export const EstimateWizard = ({ mode, estimateId }: Props) => {
                                 <td className="px-3 py-1.5 text-right text-sm text-primary">{inr(baseAmount)}</td>
                             </tr>
                             <tr>
-                                <td colSpan={5} className="px-3 py-1.5 text-right text-xs text-tertiary">GST</td>
-                                <td className="px-3 py-1.5 text-right text-sm text-primary">{inr(gstValue)}</td>
+                                <td colSpan={5} className="px-3 py-1.5 text-right text-xs text-tertiary">GST ({gstPercentValue}%)</td>
+                                <td className="px-3 py-1.5 text-right text-sm text-primary">{inr(gstAmount)}</td>
                             </tr>
                             <tr>
                                 <td colSpan={5} className="px-3 py-1.5 text-right text-xs font-semibold text-primary">Grand Total</td>

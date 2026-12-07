@@ -14,6 +14,7 @@ import { useStoreSnackbar } from "@/store/snackbar";
 import { useAccess } from "@/hooks/use-access";
 import { fetchWithToken } from "@/utils/fetchApi";
 import { getPhotographyPaymentStore } from "@/utils/services/photographyPaymentStoreService";
+import { getPhotographyCompanyInfo } from "@/utils/services/photographyCompanyInfoService";
 import { getPhotographyBookingById, updatePhotographyBookingById } from "@/utils/services/photographyBookingService";
 import { createPhotographyPayment, getPhotographyPayments } from "@/utils/services/photographyPaymentService";
 import { getPhotographyCrew } from "@/utils/services/photographyCrewService";
@@ -23,7 +24,7 @@ import {
     getPhotographyInventoryItems,
     receiveAllPhotographyInventory,
 } from "@/utils/services/photographyInventoryService";
-import { CREW_ROLES, employmentLabel, normalizeRoles, roleLabel } from "@/pages/photography/crew";
+import { CREW_ROLES, EQUIPMENT_ADDONS, employmentLabel, normalizeRoles, roleLabel } from "@/pages/photography/crew";
 import { normalizeRequirements, type CrewRequirements } from "@/pages/photography/shared/templates";
 import { formatDurationLabel, formatEventTimingFromStart } from "@/pages/photography/shared/duration";
 import { WhatsappSendModal } from "@/pages/photography/shared/whatsapp-send";
@@ -126,6 +127,8 @@ export default function PhotographyBookingViewPage() {
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState("bookingDetails");
     const [booking, setBooking] = useState<any>(null);
+    // Photography brand for outgoing messages — never the travel company brand.
+    const [photographyInfo, setPhotographyInfo] = useState<any>(null);
     const [payments, setPayments] = useState<any[]>([]);
     const [paymentStores, setPaymentStores] = useState<any[]>([]);
     const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -223,13 +226,22 @@ export default function PhotographyBookingViewPage() {
         }
     };
 
+    const loadPhotographyInfo = async () => {
+        try {
+            const response: any = await getPhotographyCompanyInfo();
+            setPhotographyInfo(response?.data ?? response ?? null);
+        } catch {
+            setPhotographyInfo(null);
+        }
+    };
+
     useEffect(() => {
         const run = async () => {
             setLoading(true);
             try {
-                await Promise.all([loadBooking(), loadPayments(), loadCrew(), loadKit()]);
+                await Promise.all([loadBooking(), loadPayments(), loadCrew(), loadKit(), loadPhotographyInfo()]);
                 const paymentStoreResponse: any = await getPhotographyPaymentStore();
-                const paymentStoreResolved = paymentStoreResponse?.data ?? paymentStoreResponse;
+                const paymentStoreResolved: any = paymentStoreResponse?.data ?? paymentStoreResponse;
                 setPaymentStores(Array.isArray(paymentStoreResolved?.data) ? paymentStoreResolved.data : Array.isArray(paymentStoreResolved) ? paymentStoreResolved : []);
             } finally {
                 setLoading(false);
@@ -312,6 +324,16 @@ export default function PhotographyBookingViewPage() {
     // ---- Crew assignment helpers ----
     const crewById = useMemo(() => new Map(crewMembers.map((member) => [String(member.id), member])), [crewMembers]);
 
+    const assignedCrewIds = (event: EditableEvent) =>
+        Array.from(new Set(event.assignments.map((assignment) => assignment.crew).filter(Boolean)));
+
+    /** Head for an event: the explicit choice, or the sole crew member when there is only one. */
+    const headFor = (event: EditableEvent) => {
+        const ids = assignedCrewIds(event);
+        if (event.headCrew && ids.includes(event.headCrew)) return event.headCrew;
+        return ids.length === 1 ? ids[0] : "";
+    };
+
     const updateAssignment = (eventIndex: number, assignmentIndex: number, patch: Partial<AssignmentRow>) => {
         setEditableEvents((prev) =>
             prev.map((event, i) =>
@@ -331,6 +353,28 @@ export default function PhotographyBookingViewPage() {
     const removeAssignment = (eventIndex: number, assignmentIndex: number) => {
         setEditableEvents((prev) =>
             prev.map((event, i) => (i === eventIndex ? { ...event, assignments: event.assignments.filter((_, j) => j !== assignmentIndex) } : event)),
+        );
+    };
+
+    // Clears the chosen crew member on a row (keeping the row), and also drops the event
+    // head if it was that same person — a head cannot exist without being assigned.
+    const clearAssignment = (eventIndex: number, assignmentIndex: number) => {
+        setEditableEvents((prev) =>
+            prev.map((event, i) => {
+                if (i !== eventIndex) return event;
+                const clearedId = event.assignments[assignmentIndex]?.crew || "";
+                const assignments = event.assignments.map((assignment, j) =>
+                    j === assignmentIndex ? { ...assignment, crew: "", callTime: "", notes: "" } : assignment,
+                );
+                const wasHead = Boolean(clearedId) && clearedId === event.headCrew;
+                return {
+                    ...event,
+                    assignments,
+                    headCrew: wasHead ? "" : event.headCrew,
+                    headCallTime: wasHead ? "" : event.headCallTime,
+                    headNotes: wasHead ? "" : event.headNotes,
+                };
+            }),
         );
     };
 
@@ -380,8 +424,8 @@ export default function PhotographyBookingViewPage() {
                     deliverables: event.deliverables,
                     requirements: event.requirements,
                     assignments: event.assignments,
-                    head: event.headCrew
-                        ? { crew: event.headCrew, callTime: event.headCallTime, notes: event.headNotes }
+                    head: headFor(event)
+                        ? { crew: headFor(event), callTime: event.headCallTime, notes: event.headNotes }
                         : null,
                 })),
             });
@@ -444,6 +488,9 @@ export default function PhotographyBookingViewPage() {
         }
     };
 
+    // Photography brand — never the travel company brand.
+    const photographyBrandName = String(photographyInfo?.name || "").trim() || "Capturing Moments";
+
     // ---- WhatsApp helpers ----
     const buildBookingWhatsappMessage = () => {
         if (!booking) return "";
@@ -461,11 +508,15 @@ export default function PhotographyBookingViewPage() {
                 const reqSummary = CREW_ROLES.filter((role) => Number(requirements[role]) > 0)
                     .map((role) => `${roleLabel(role)} x${requirements[role]}`)
                     .join(", ");
+                const addonSummary = EQUIPMENT_ADDONS.filter((key) => Number(requirements[key]) > 0)
+                    .map((key) => `${roleLabel(key)} x${requirements[key]}`)
+                    .join(", ");
                 return [
                     `${index + 1}. *${event?.title || "Event"}*`,
                     `🗓️ ${date !== "-" ? date : "TBD"}${timing && timing !== "-" ? ` • ⏰ ${timing}` : ""}${duration && duration !== "-" ? ` • ⌛ ${duration}` : ""}`,
                     `📦 Deliverables: ${formatEventDeliverable(event)}`,
                     reqSummary ? `👥 Crew: ${reqSummary}` : "",
+                    addonSummary ? `🎒 Add-ons: ${addonSummary}` : "",
                 ]
                     .filter(Boolean)
                     .join("\n");
@@ -489,6 +540,7 @@ export default function PhotographyBookingViewPage() {
             `\n*Your Events*\n${eventLines || "N/A"}`,
             paymentBlock,
             `We look forward to capturing your special moments. For any queries, feel free to reach out. 🙏`,
+            `— ${photographyBrandName}`,
         ]
             .filter(Boolean)
             .join("\n\n");
@@ -519,6 +571,7 @@ export default function PhotographyBookingViewPage() {
                 timing ? `⏰ Timing: ${timing}` : "",
                 `🧾 Booking: ${booking?.bookingNumber || "N/A"}`,
                 `👤 Client: ${booking?.client?.name || "N/A"}`,
+                `— ${photographyBrandName}`,
             ]
                 .filter(Boolean)
                 .join("\n"),
@@ -672,10 +725,13 @@ export default function PhotographyBookingViewPage() {
                                                             <td className="px-3 py-2 text-primary">
                                                                 {(() => {
                                                                     const requirements = normalizeRequirements(event?.requirements);
-                                                                    const summary = CREW_ROLES.filter((role) => Number(requirements[role]) > 0)
+                                                                    const crewPart = CREW_ROLES.filter((role) => Number(requirements[role]) > 0)
                                                                         .map((role) => `${roleLabel(role)}: ${requirements[role]}`)
                                                                         .join(", ");
-                                                                    return summary || "-";
+                                                                    const addonPart = EQUIPMENT_ADDONS.filter((key) => Number(requirements[key]) > 0)
+                                                                        .map((key) => `${roleLabel(key)}: ${requirements[key]}`)
+                                                                        .join(", ");
+                                                                    return [crewPart, addonPart ? `Add-ons — ${addonPart}` : ""].filter(Boolean).join(" · ") || "-";
                                                                 })()}
                                                             </td>
                                                             <td className="px-3 py-2 text-primary">
@@ -783,44 +839,21 @@ export default function PhotographyBookingViewPage() {
                                                             </Badge>
                                                         );
                                                     })}
-                                                </div>
-                                            </div>
-                                            <div className="grid grid-cols-1 items-end gap-3 rounded-md border border-secondary bg-secondary/20 p-2 md:grid-cols-12">
-                                                <div className="md:col-span-5">
-                                                    <Select
-                                                        label="Event Head *"
-                                                        selectedKey={event.headCrew || null}
-                                                        onSelectionChange={(key) => updateHead(eventIndex, { headCrew: String(key) })}
-                                                        items={event.assignments
-                                                            .filter((assignment) => assignment.crew)
-                                                            .map((assignment) => ({
-                                                                id: assignment.crew,
-                                                                label: `${crewById.get(assignment.crew)?.name || "Unnamed"} (${roleLabel(assignment.role)})`,
-                                                            }))}
-                                                    >
-                                                        {(item) => <Select.Item id={item.id}>{item.label}</Select.Item>}
-                                                    </Select>
-                                                    <div className="mt-1 text-xs text-tertiary">Pick from the assigned crew below. Leads the event and carries its inventory kit.</div>
-                                                </div>
-                                                <div className="md:col-span-3">
-                                                    <Input
-                                                        label="Head Call Time"
-                                                        value={event.headCallTime}
-                                                        onChange={(value) => updateHead(eventIndex, { headCallTime: String(value) })}
-                                                        placeholder="e.g. 08:30"
-                                                    />
-                                                </div>
-                                                <div className="md:col-span-4">
-                                                    <Input
-                                                        label="Head Notes"
-                                                        value={event.headNotes}
-                                                        onChange={(value) => updateHead(eventIndex, { headNotes: String(value) })}
-                                                    />
+                                                    {/* Equipment add-ons — quantity only, no operator assignment. */}
+                                                    {EQUIPMENT_ADDONS.map((key) => {
+                                                        const required = Number(event.requirements[key] || 0);
+                                                        if (!required) return null;
+                                                        return (
+                                                            <Badge key={key} size="sm" color="purple">
+                                                                {roleLabel(key)} x{required}
+                                                            </Badge>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                             {event.assignments.map((assignment, assignmentIndex) => (
-                                                <div key={assignmentIndex} className="grid grid-cols-1 items-end gap-3 rounded-md border border-secondary p-2 md:grid-cols-12">
-                                                    <div className="md:col-span-4">
+                                                <div key={assignmentIndex} className="grid grid-cols-1 items-center gap-3 rounded-md border border-secondary p-2 md:grid-cols-12">
+                                                    <div className="md:col-span-6">
                                                         <Select
                                                             label="Crew Member"
                                                             selectedKey={assignment.crew || null}
@@ -830,14 +863,14 @@ export default function PhotographyBookingViewPage() {
                                                             {(item) => <Select.Item id={item.id}>{item.label}</Select.Item>}
                                                         </Select>
                                                     </div>
-                                                    <div className="md:col-span-2">
+                                                    <div className="md:col-span-3">
                                                         <div className="space-y-1">
                                                             <div className="text-xs text-tertiary">Role</div>
                                                             <div className="flex items-center gap-1">
                                                                 <Badge size="sm" color="brand">
                                                                     {roleLabel(assignment.role)}
                                                                 </Badge>
-                                                                {assignment.crew && assignment.crew === event.headCrew ? (
+                                                                {assignment.crew && assignment.crew === headFor(event) ? (
                                                                     <Badge size="sm" color="brand">
                                                                         Head
                                                                     </Badge>
@@ -845,30 +878,24 @@ export default function PhotographyBookingViewPage() {
                                                             </div>
                                                         </div>
                                                     </div>
-                                                    <div className="md:col-span-2">
-                                                        <Input
-                                                            label="Call Time"
-                                                            value={assignment.callTime}
-                                                            onChange={(value) => updateAssignment(eventIndex, assignmentIndex, { callTime: String(value) })}
-                                                            placeholder="e.g. 09:00 AM"
-                                                        />
-                                                    </div>
-                                                    <div className="md:col-span-3">
-                                                        <Input
-                                                            label="Notes"
-                                                            value={assignment.notes}
-                                                            onChange={(value) => updateAssignment(eventIndex, assignmentIndex, { notes: String(value) })}
-                                                        />
-                                                    </div>
-                                                    <div className="flex justify-end gap-1 md:col-span-1">
+                                                    <div className="flex justify-end gap-1 md:col-span-3">
                                                         {assignment.crew ? (
-                                                            <Button
-                                                                color="secondary"
-                                                                size="sm"
-                                                                onClick={() => openCrewWhatsapp(assignment.crew, event.title)}
-                                                            >
-                                                                Notify
-                                                            </Button>
+                                                            <>
+                                                                <Button
+                                                                    color="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => clearAssignment(eventIndex, assignmentIndex)}
+                                                                >
+                                                                    Clear
+                                                                </Button>
+                                                                <Button
+                                                                    color="secondary"
+                                                                    size="sm"
+                                                                    onClick={() => openCrewWhatsapp(assignment.crew, event.title)}
+                                                                >
+                                                                    Notify
+                                                                </Button>
+                                                            </>
                                                         ) : null}
                                                         <CloseButton
                                                             size="sm"
@@ -896,6 +923,77 @@ export default function PhotographyBookingViewPage() {
                                                     );
                                                 })}
                                             </div>
+                                            {(() => {
+                                                // Head is picked from the crew assigned above. When the
+                                                // event has exactly one crew member, that person is the head.
+                                                const assignedIds = assignedCrewIds(event);
+                                                const headId = headFor(event);
+                                                const isAutoHead = assignedIds.length === 1;
+                                                return (
+                                                    <div className="grid grid-cols-1 items-end gap-3 rounded-md border border-secondary bg-secondary/20 p-2 md:grid-cols-12">
+                                                        <div className="md:col-span-5">
+                                                            {isAutoHead ? (
+                                                                <>
+                                                                    <div className="text-sm font-medium text-secondary">Event Head</div>
+                                                                    <div className="mt-2 text-sm font-semibold text-primary">
+                                                                        {crewById.get(headId)?.name || "Assigned crew"}
+                                                                    </div>
+                                                                    <div className="mt-1 text-xs text-tertiary">
+                                                                        Only one crew member on this event — they lead it and no head selection is needed.
+                                                                    </div>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Select
+                                                                        label="Event Head *"
+                                                                        isDisabled={!assignedIds.length}
+                                                                        selectedKey={event.headCrew || null}
+                                                                        onSelectionChange={(key) => updateHead(eventIndex, { headCrew: String(key) })}
+                                                                        items={event.assignments
+                                                                            .filter((assignment) => assignment.crew)
+                                                                            .map((assignment) => ({
+                                                                                id: assignment.crew,
+                                                                                label: `${crewById.get(assignment.crew)?.name || "Unnamed"} (${roleLabel(assignment.role)})`,
+                                                                            }))}
+                                                                    >
+                                                                        {(item) => <Select.Item id={item.id}>{item.label}</Select.Item>}
+                                                                    </Select>
+                                                                    <div className="mt-1 text-xs text-tertiary">
+                                                                        {assignedIds.length
+                                                                            ? "Pick the lead from the assigned crew above. Leads the event and carries its inventory kit."
+                                                                            : "Select a crew member above first, then choose the event head."}
+                                                                    </div>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        {headId ? (
+                                                            <>
+                                                                <div className="md:col-span-3">
+                                                                    <Input
+                                                                        label="Head Call Time"
+                                                                        value={event.headCallTime}
+                                                                        onChange={(value) => updateHead(eventIndex, { headCallTime: String(value) })}
+                                                                        placeholder="e.g. 08:30"
+                                                                    />
+                                                                </div>
+                                                                <div className="md:col-span-4">
+                                                                    <Input
+                                                                        label="Head Notes"
+                                                                        value={event.headNotes}
+                                                                        onChange={(value) => updateHead(eventIndex, { headNotes: String(value) })}
+                                                                    />
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <div className="pb-2 text-xs text-tertiary md:col-span-7">
+                                                                {assignedIds.length > 1
+                                                                    ? "Select an event head to set the head call time and notes."
+                                                                    : ""}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
                                         </div>
                                     ))}
                                 </div>
@@ -991,7 +1089,7 @@ export default function PhotographyBookingViewPage() {
             </TableCard.Root>
 
             <ModalOverlay isOpen={paymentModalOpen} onOpenChange={setPaymentModalOpen} isDismissable>
-                <Modal className="w-full max-w-xl">
+                <Modal className="w-full max-w-xl rounded-xl bg-primary p-0 shadow-xl ring-1 ring-secondary">
                     <Dialog>
                         {({ close }) => (
                             <div className="space-y-4 p-4">
@@ -1075,7 +1173,7 @@ export default function PhotographyBookingViewPage() {
             </ModalOverlay>
 
             <ModalOverlay isOpen={assignOpen} onOpenChange={setAssignOpen} isDismissable>
-                <Modal className="w-full max-w-2xl">
+                <Modal className="w-full max-w-2xl rounded-xl bg-primary p-0 shadow-xl ring-1 ring-secondary">
                     <Dialog>
                         {({ close }) => (
                             <div className="space-y-4 p-4">

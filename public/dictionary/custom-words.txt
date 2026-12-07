@@ -1,0 +1,49 @@
+# Custom words — one per line.
+#
+# Any word listed here is treated as correctly spelled and is never flagged.
+# Edit this file and reload the page; no rebuild is needed.
+# Lines starting with "#" are comments. Matching is case-insensitive.
+
+# Indian wedding rituals
+aadhaar
+baraat
+bidaai
+grihapravesh
+haldi
+jaimala
+kanyadaan
+mangalsutra
+mehandi
+mehendi
+mehdi
+mehndi
+muhurat
+namkaran
+nikah
+phera
+phere
+puja
+purohit
+roka
+sagai
+sangeet
+sangeeth
+saptapadi
+sindoor
+tilak
+vidaai
+vivaah
+vivah
+
+# Photography / video production
+candid
+cinematography
+deliverables
+dhol
+drone
+photoshoot
+prewedding
+pre-wedding
+pre-wedding-shoot
+teaser
+whatsapp

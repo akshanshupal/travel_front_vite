@@ -9,10 +9,55 @@ import { Input } from "@/components/base/input/input";
 import { Label } from "@/components/base/input/label";
 import { Select } from "@/components/base/select/select";
 import { SlideoutMenu } from "@/components/application/slideout-menus/slideout-menu";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { CloseButton } from "@/components/base/buttons/close-button";
+import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/modal";
+import MailConfirmation from "@/components/application/mail-confirmation/mail-confirmation";
+import { WhatsappSendModal } from "@/pages/photography/shared/whatsapp-send";
+import { useStoreSnackbar } from "@/store/snackbar";
 import { useNavigate } from "react-router";
-import { getPhotographyEstimates } from "@/utils/services/photographyEstimateService";
+import { getPhotographyEstimateById, getPhotographyEstimates, createPhotographyEstimate } from "@/utils/services/photographyEstimateService";
 import { getPhotographyClients } from "@/utils/services/photographyClientService";
-import { Edit01, Eye, FilterLines, Plus, RefreshCw01, SearchLg } from "@untitledui/icons";
+import { getPhotographyCompanyInfo } from "@/utils/services/photographyCompanyInfoService";
+import { CalendarCheck01, Copy01, Edit01, Eye, FilterLines, Mail01, Plus, RefreshCw01, SearchLg } from "@untitledui/icons";
+import { FaWhatsapp } from "react-icons/fa";
+
+const inr = (value: number) =>
+    `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** WhatsApp summary of an estimate, honouring the per-event breakup preference. */
+const buildEstimateWhatsappMessage = (estimate: any, brandName = "Capturing Moments") => {
+    const items = Array.isArray(estimate?.items) ? estimate.items : [];
+    const base = items.reduce((sum: number, item: any) => sum + Number(item?.packageCost || 0), 0);
+    const gst = Number(estimate?.gst || 0);
+    const gstPercent = base > 0 ? Math.round((gst / base) * 100 * 100) / 100 : 0;
+    const total = Number(estimate?.grandTotal || base + gst);
+    const showBreakup = estimate?.showBreakup !== false;
+
+    const eventLines = items
+        .map((item: any, index: number) =>
+            [
+                `${index + 1}. *${item?.mainEventName || "Event"}*`,
+                item?.eventDate ? `🗓️ ${formatDate(item.eventDate)}` : "",
+                showBreakup ? `💰 ${inr(Number(item?.packageCost || 0))}` : "",
+            ]
+                .filter(Boolean)
+                .join("\n"),
+        )
+        .join("\n\n");
+
+    const totalLine = showBreakup
+        ? `💰 Base: ${inr(base)} | GST (${gstPercent}%): ${inr(gst)} | *Total: ${inr(total)}*`
+        : `💰 *Total: ${inr(total)}*`;
+
+    return [
+        `📸 *Photography Estimate*`,
+        `🧾 Estimate: ${estimate?.estimateNumber || "-"}`,
+        totalLine,
+        `\n*Events*\n${eventLines || "-"}`,
+        `— ${brandName}`,
+    ].join("\n\n");
+};
 
 const formatDate = (value: string) => {
     if (!value) return "-";
@@ -21,8 +66,20 @@ const formatDate = (value: string) => {
     return `${d.getDate().toString().padStart(2, "0")}-${d.toLocaleString("en-US", { month: "short" })}-${d.getFullYear()}`;
 };
 
+const formatDateTime = (value: string) => {
+    if (!value) return "-";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    const date = formatDate(value);
+    // Date-only values come back at midnight — showing "12:00 AM" would be noise.
+    const hasTime = d.getHours() !== 0 || d.getMinutes() !== 0;
+    if (!hasTime) return date;
+    return `${date}, ${d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
 export default function PhotographyEstimatePage() {
     const navigate = useNavigate();
+    const { showSnackbar } = useStoreSnackbar();
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [allEstimates, setAllEstimates] = useState<any[]>([]);
@@ -34,11 +91,103 @@ export default function PhotographyEstimatePage() {
     const [tempFilters, setTempFilters] = useState({ estimateNumber: "", clientId: "" });
     const [debouncedFilters, setDebouncedFilters] = useState({ estimateNumber: "", clientId: "" });
 
+    // Send actions (mail / WhatsApp) reuse the estimate's client contact details.
+    const [mailTarget, setMailTarget] = useState<any>(null);
+    const [whatsappTarget, setWhatsappTarget] = useState<any>(null);
+    const [whatsappPhone, setWhatsappPhone] = useState("");
+    const [whatsappMessage, setWhatsappMessage] = useState("");
+    // Photography brand for outgoing messages — never the travel company brand.
+    const [photographyInfo, setPhotographyInfo] = useState<any>(null);
+    const photographyBrandName = String(photographyInfo?.name || "").trim() || "Capturing Moments";
+
+    // Creates a copy of an estimate (same client, agent and events) dated today,
+    // then opens it in the wizard so the dates/pricing can be adjusted before saving.
+    const duplicateEstimate = async (estimate: any) => {
+        const sourceId = String(estimate?.id || "");
+        if (!sourceId) return;
+        try {
+            const response: any = await getPhotographyEstimateById(sourceId);
+            const source = response?.data ?? response;
+            if (!source) throw new Error("Estimate not found");
+
+            const payload = {
+                client: source?.client?.id || source?.client,
+                agent: source?.agent?.id || source?.agent,
+                estimateDate: new Date().toISOString().slice(0, 10),
+                // Do not carry over the old validity date — it would often already be expired.
+                validUntil: "",
+                gst: Number(source?.gst || 0),
+                grandTotal: Number(source?.grandTotal || 0),
+                showBreakup: source?.showBreakup !== false,
+                items: (source?.items || []).map((item: any) => ({
+                    mainEventName: String(item?.mainEventName || ""),
+                    eventDate: String(item?.eventDate || "").slice(0, 10),
+                    startTime: String(item?.startTime || "").slice(0, 5),
+                    timing: String(item?.startTime || item?.timing || ""),
+                    durationHours: Number(item?.durationHours || 0),
+                    durationMinutes: Number(item?.durationMinutes || 0),
+                    address: String(item?.address || ""),
+                    location: String(item?.location || ""),
+                    deliverables: Array.isArray(item?.deliverables) ? item.deliverables : [],
+                    requirements: item?.requirements || {},
+                    packageCost: Number(item?.packageCost || 0),
+                })),
+            };
+
+            const created: any = await createPhotographyEstimate(payload);
+            if (created?.error) {
+                throw new Error(typeof created.error === "string" ? created.error : "Failed to duplicate estimate");
+            }
+            const newId = String((created?.data ?? created)?.id || "");
+            showSnackbar({ title: "Success", description: "Estimate duplicated.", color: "success" });
+            setRefreshTick((prev) => prev + 1);
+            if (newId) navigate(`/photography/estimate/edit/${newId}`);
+        } catch (error: any) {
+            showSnackbar({
+                title: "Error",
+                description: error?.error?.message || error?.message || "Failed to duplicate estimate",
+                color: "danger",
+            });
+        }
+    };
+
+    const openWhatsappFor = async (estimate: any) => {
+        try {
+            // Fetch the full record so client contact fields and items are populated.
+            const response: any = await getPhotographyEstimateById(String(estimate?.id || ""));
+            const full = response?.data ?? response;
+            const merged = { ...estimate, ...full };
+            const client = merged?.client || {};
+            const phone = String(client.whatsappNumber || client.phone || client.mobile || "");
+            if (!phone) {
+                showSnackbar({
+                    title: "No WhatsApp number",
+                    description: "This client has no phone number on record.",
+                    color: "danger",
+                });
+                return;
+            }
+            setWhatsappPhone(phone);
+            setWhatsappMessage(buildEstimateWhatsappMessage(merged, photographyBrandName));
+            setWhatsappTarget(merged);
+        } catch (error: any) {
+            showSnackbar({
+                title: "Error",
+                description: error?.error?.message || error?.message || "Failed to prepare WhatsApp message",
+                color: "danger",
+            });
+        }
+    };
+
     const fetchEstimates = async () => {
         setLoading(true);
         setLoadError(null);
         try {
-            const response: any = await getPhotographyEstimates({ limit: "all" });
+            const [response, photographyRes]: [any, any] = await Promise.all([
+                getPhotographyEstimates({ limit: "all" }),
+                getPhotographyCompanyInfo().catch(() => null),
+            ]);
+            setPhotographyInfo(photographyRes?.data ?? photographyRes ?? null);
             const resolved = response?.data ?? response;
             const list = Array.isArray(resolved?.data) ? resolved.data : Array.isArray(resolved) ? resolved : [];
             setAllEstimates(list);
@@ -300,7 +449,7 @@ export default function PhotographyEstimatePage() {
                                             ) : column.id === "client" ? (
                                                 <span className="text-sm text-tertiary">{item?.client?.name || "-"}</span>
                                             ) : column.id === "estimateDate" ? (
-                                                <span className="text-sm text-tertiary">{formatDate(item.estimateDate)}</span>
+                                                <span className="text-sm text-tertiary">{formatDateTime(item.estimateDate)}</span>
                                             ) : column.id === "validUntil" ? (
                                                 <span className="text-sm text-tertiary">{formatDate(item.validUntil)}</span>
                                             ) : column.id === "grandTotal" ? (
@@ -311,7 +460,7 @@ export default function PhotographyEstimatePage() {
                                                         <ButtonUtility
                                                             tooltip="View Booking"
                                                             tooltipPlacement="bottom"
-                                                            icon={Eye}
+                                                            icon={CalendarCheck01}
                                                             onClick={() => navigate(`/photography/booking/view/${item?.booking?.id || item?.booking}`)}
                                                             color="brand"
                                                         />
@@ -338,6 +487,22 @@ export default function PhotographyEstimatePage() {
                                                         onClick={() => navigate(`/photography/estimate/edit/${item.id}`)}
                                                         color="warning"
                                                     />
+                                                    <Dropdown.Root>
+                                                        <Dropdown.DotsButton />
+                                                        <Dropdown.Popover>
+                                                            <Dropdown.Menu>
+                                                                <Dropdown.Item icon={Copy01} onAction={() => duplicateEstimate(item)}>
+                                                                    Duplicate
+                                                                </Dropdown.Item>
+                                                                <Dropdown.Item icon={Mail01} onAction={() => setMailTarget(item)}>
+                                                                    Send Mail
+                                                                </Dropdown.Item>
+                                                                <Dropdown.Item icon={FaWhatsapp} onAction={() => openWhatsappFor(item)}>
+                                                                    Send WhatsApp
+                                                                </Dropdown.Item>
+                                                            </Dropdown.Menu>
+                                                        </Dropdown.Popover>
+                                                    </Dropdown.Root>
                                                 </div>
                                             )}
                                         </Table.Cell>
@@ -361,6 +526,36 @@ export default function PhotographyEstimatePage() {
                     />
                 </TableCard.Root>
             </div>
+
+            {whatsappTarget ? (
+                <WhatsappSendModal
+                    isOpen
+                    onClose={() => setWhatsappTarget(null)}
+                    phone={whatsappPhone}
+                    message={whatsappMessage}
+                    header="Send Estimate via WhatsApp"
+                />
+            ) : null}
+
+            <ModalOverlay isOpen={Boolean(mailTarget)} onOpenChange={(open) => (open ? null : setMailTarget(null))}>
+                {() => (
+                    <Modal className="max-w-4xl">
+                        <Dialog>
+                            <div className="relative w-full rounded-xl border border-secondary bg-primary p-6 shadow-lg">
+                                <CloseButton onPress={() => setMailTarget(null)} className="absolute right-4 top-4" size="sm" />
+                                <MailConfirmation
+                                    selectedId={String(mailTarget?.id || "")}
+                                    email={String(mailTarget?.client?.email || "")}
+                                    header="Send Photography Estimate"
+                                    modalClose={() => setMailTarget(null)}
+                                    sendMailFnName="sendPhotographyEstimateMail"
+                                    showPreview={true}
+                                />
+                            </div>
+                        </Dialog>
+                    </Modal>
+                )}
+            </ModalOverlay>
         </DefaultLayout>
     );
 }

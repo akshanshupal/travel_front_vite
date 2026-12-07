@@ -21,6 +21,7 @@
         "jspdf-autotable": "^5.0.7",
         "lightgallery": "^2.9.0",
         "motion": "^12.23.26",
+        "nspell": "^2.1.5",
         "qr-code-styling": "^1.9.2",
         "react": "^19.2.3",
         "react-aria": "^3.44.0",

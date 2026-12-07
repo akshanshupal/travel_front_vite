@@ -158,6 +158,7 @@ const PhotographyTemplateAddPage = lazy(() => import("@/pages/photography/templa
 const PhotographyTemplateEditPage = lazy(() => import("@/pages/photography/template/edit/[id]"));
 const PhotographyTemplateViewPage = lazy(() => import("@/pages/photography/template/view/[id]"));
 const PhotographyDeliverablePage = lazy(() => import("@/pages/photography/deliverable"));
+const PhotographyCompanyInfoPage = lazy(() => import("@/pages/photography/company-info"));
 const PhotographyBookingPage = lazy(() => import("@/pages/photography/booking"));
 const PhotographyBookingViewPage = lazy(() => import("@/pages/photography/booking/view/[id]"));
 const PhotographyPaymentPage = lazy(() => import("@/pages/photography/payment"));
@@ -173,6 +174,7 @@ const PhotographyCrewAddPage = lazy(() => import("@/pages/photography/crew/add")
 const PhotographyCrewEditPage = lazy(() => import("@/pages/photography/crew/edit/[id]"));
 const PhotographyCrewViewPage = lazy(() => import("@/pages/photography/crew/view/[id]"));
 const PhotographyTimetablePage = lazy(() => import("@/pages/photography/timetable"));
+const PhotographyEventsPage = lazy(() => import("@/pages/photography/events"));
 const PhotographyInventoryPage = lazy(() => import("@/pages/photography/inventory"));
 const PhotographyInventoryAddPage = lazy(() => import("@/pages/photography/inventory/add"));
 const PhotographyInventoryEditPage = lazy(() => import("@/pages/photography/inventory/edit/[id]"));
@@ -402,6 +404,7 @@ createRoot(document.getElementById("root")!).render(
                             <Route path="/photography/template/edit/:id" element={<PhotographyTemplateEditPage />} />
                             <Route path="/photography/template/view/:id" element={<PhotographyTemplateViewPage />} />
                             <Route path="/photography/deliverable" element={<PhotographyDeliverablePage />} />
+                            <Route path="/photography/company-info" element={<PhotographyCompanyInfoPage />} />
                             <Route path="/photography/booking" element={<PhotographyBookingPage />} />
                             <Route path="/photography/bookings" element={<PhotographyBookingPage />} />
                             <Route path="/photography/booking/view/:id" element={<PhotographyBookingViewPage />} />
@@ -419,6 +422,7 @@ createRoot(document.getElementById("root")!).render(
                             <Route path="/photography/crew/edit/:id" element={<PhotographyCrewEditPage />} />
                             <Route path="/photography/crew/view/:id" element={<PhotographyCrewViewPage />} />
                             <Route path="/photography/timetable" element={<PhotographyTimetablePage />} />
+                            <Route path="/photography/events" element={<PhotographyEventsPage />} />
                             <Route path="/photography/inventory" element={<PhotographyInventoryPage />} />
                             <Route path="/photography/inventory/assignments" element={<PhotographyInventoryAssignmentsPage />} />
                             <Route path="/photography/inventory/add" element={<PhotographyInventoryAddPage />} />

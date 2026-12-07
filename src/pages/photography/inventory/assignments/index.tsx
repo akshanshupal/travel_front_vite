@@ -297,7 +297,7 @@ export default function PhotographyInventoryAssignmentsPage() {
             </TableCard.Root>
 
             <ModalOverlay isOpen={Boolean(receiveTarget)} onOpenChange={(open) => !open && setReceiveTarget(null)} isDismissable>
-                <Modal className="w-full max-w-lg">
+                <Modal className="w-full max-w-lg rounded-xl bg-primary p-0 shadow-xl ring-1 ring-secondary">
                     <Dialog>
                         {({ close }) => (
                             <div className="space-y-4 p-4">

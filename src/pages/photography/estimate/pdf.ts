@@ -22,6 +22,8 @@ type BuildPhotographyEstimatePdfParams = {
     validUntil?: string;
     baseAmount?: number;
     gst?: number;
+    /** GST rate in percent, printed next to the amount when provided. */
+    gstPercent?: number;
     grandTotal?: number;
     showBreakup?: boolean;
     client?: EstimatePdfClient | null;
@@ -124,7 +126,8 @@ export const buildPhotographyEstimatePdf = (params: BuildPhotographyEstimatePdfP
         doc.setFontSize(9);
         doc.text(`Base Amount: INR ${baseAmount.toFixed(2)}`, pageWidth - 60, y);
         y += 5;
-        doc.text(`GST: INR ${Number(params.gst || 0).toFixed(2)}`, pageWidth - 60, y);
+        const gstLabel = params.gstPercent === undefined ? "GST" : `GST (${params.gstPercent}%)`;
+        doc.text(`${gstLabel}: INR ${Number(params.gst || 0).toFixed(2)}`, pageWidth - 60, y);
         y += 5;
     }
 

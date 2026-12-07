@@ -30,19 +30,29 @@ export default function PhotographyEstimateViewPage() {
     const [loading, setLoading] = useState(true);
     const [estimate, setEstimate] = useState<any>(null);
     const [converting, setConverting] = useState(false);
-    const [gst, setGst] = useState("0");
+    const [gstPercent, setGstPercent] = useState("0");
     const [tokenAmount, setTokenAmount] = useState("0");
 
-    const baseAmount = Number(estimate?.grandTotal || 0);
-    const gstValue = Number(gst || 0);
-    const totalAmount = baseAmount + (Number.isFinite(gstValue) ? gstValue : 0);
+    // Base is the sum of the per-event package costs; the API stores GST as an amount.
+    const baseAmount = (estimate?.items || []).reduce((sum: number, item: any) => sum + Number(item?.packageCost || 0), 0);
+    const gstPercentValue = (() => {
+        const parsed = Number(gstPercent || 0);
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    })();
+    const gstAmount = Math.round(baseAmount * gstPercentValue) / 100;
+    const totalAmount = baseAmount + gstAmount;
 
     useEffect(() => {
         const run = async () => {
             setLoading(true);
             try {
                 const response: any = await getPhotographyEstimateById(id);
-                setEstimate(response?.data ?? response);
+                const data = response?.data ?? response;
+                setEstimate(data);
+                // Recover the GST percentage from the stored amount so the form starts correct.
+                const loadedBase = (data?.items || []).reduce((sum: number, item: any) => sum + Number(item?.packageCost || 0), 0);
+                const loadedGst = Number(data?.gst || 0);
+                setGstPercent(loadedBase > 0 ? String(Math.round((loadedGst / loadedBase) * 100 * 100) / 100) : "0");
             } finally {
                 setLoading(false);
             }
@@ -72,7 +82,8 @@ export default function PhotographyEstimateViewPage() {
         setConverting(true);
         try {
             const booking: any = await convertPhotographyEstimate(estimate.id, {
-                gst: gstValue,
+                amount: baseAmount,
+                gst: gstAmount,
                 tokenAmount: token,
                 totalAmount,
             });
@@ -131,7 +142,13 @@ export default function PhotographyEstimateViewPage() {
                                 </div>
                                 <div className="text-sm text-primary">Estimate Date: {loading ? "Loading..." : formatDate(estimate?.estimateDate || "")}</div>
                                 <div className="text-sm text-primary">Valid Until: {loading ? "Loading..." : formatDate(estimate?.validUntil || "")}</div>
-                                <div className="text-sm text-primary">Grand Total (INR): {loading ? "Loading..." : Number(estimate?.grandTotal || 0).toFixed(2)}</div>
+                                <div className="text-sm text-primary">Base Amount (INR): {loading ? "Loading..." : baseAmount.toFixed(2)}</div>
+                                <div className="text-sm text-primary">
+                                    GST ({gstPercentValue}%): {loading ? "Loading..." : gstAmount.toFixed(2)}
+                                </div>
+                                <div className="text-sm font-semibold text-primary">
+                                    Grand Total (INR): {loading ? "Loading..." : totalAmount.toFixed(2)}
+                                </div>
                             </div>
                         </div>
 
@@ -182,6 +199,23 @@ export default function PhotographyEstimateViewPage() {
                             </table>
                         </FloatingHeaderTable>
 
+                        <div className="mt-4 flex justify-end">
+                            <div className="w-full max-w-xs space-y-1 text-sm">
+                                <div className="flex justify-between">
+                                    <span className="text-tertiary">Base Amount</span>
+                                    <span className="text-primary">INR {baseAmount.toFixed(2)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-tertiary">GST ({gstPercentValue}%)</span>
+                                    <span className="text-primary">INR {gstAmount.toFixed(2)}</span>
+                                </div>
+                                <div className="flex justify-between border-t border-secondary pt-1 font-semibold text-primary">
+                                    <span>Grand Total</span>
+                                    <span>INR {totalAmount.toFixed(2)}</span>
+                                </div>
+                            </div>
+                        </div>
+
                         <div className="mt-4 text-xs text-tertiary">
                             Notes / Terms Hospitality Group - Kotak Account Number- 4049111673 IFSC - KKBK0000154 Branch - Sector 51 Noida UPI:-
                             hospitalitygroup@kotak
@@ -196,10 +230,10 @@ export default function PhotographyEstimateViewPage() {
                             {!estimate?.booking ? (
                                 <>
                                     <Input
-                                        label="GST"
+                                        label="GST (%)"
                                         type="number"
-                                        value={gst}
-                                        onChange={(value) => setGst(String(value))}
+                                        value={gstPercent}
+                                        onChange={(value) => setGstPercent(String(value))}
                                         className="max-w-[140px]"
                                     />
                                     <Input
@@ -225,7 +259,11 @@ export default function PhotographyEstimateViewPage() {
                                         estimateNumber: estimate?.estimateNumber || "-",
                                         estimateDate: estimate?.estimateDate || "",
                                         validUntil: estimate?.validUntil || "",
-                                        grandTotal: Number(estimate?.grandTotal || 0),
+                                        baseAmount,
+                                        gst: gstAmount,
+                                        gstPercent: gstPercentValue,
+                                        grandTotal: totalAmount,
+                                        showBreakup: estimate?.showBreakup !== false,
                                         client: estimate?.client || null,
                                         items: estimate?.items || [],
                                         fileName: `Estimate-${estimate?.estimateNumber || Date.now()}.pdf`,
