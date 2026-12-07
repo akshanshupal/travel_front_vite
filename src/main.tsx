@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { useStoreCompany } from "@/store/company";
 import "@/styles/globals.css";
 import { Snackbar } from "@/components/application/snackbar/snackbar";
+import { ErrorBoundary } from "@/components/application/error-boundary/error-boundary";
 
 // All page route modules are lazy-loaded so Vite code-splits them per route.
 // Heavy dependencies (jspdf, xlsx, lightgallery, jodit, ...) therefore load
@@ -175,6 +176,8 @@ const PhotographyCrewEditPage = lazy(() => import("@/pages/photography/crew/edit
 const PhotographyCrewViewPage = lazy(() => import("@/pages/photography/crew/view/[id]"));
 const PhotographyTimetablePage = lazy(() => import("@/pages/photography/timetable"));
 const PhotographyEventsPage = lazy(() => import("@/pages/photography/events"));
+const PhotographyDashboardPage = lazy(() => import("@/pages/photography/dashboard"));
+const PhotographyGuidePage = lazy(() => import("@/pages/photography/guide"));
 const PhotographyInventoryPage = lazy(() => import("@/pages/photography/inventory"));
 const PhotographyInventoryAddPage = lazy(() => import("@/pages/photography/inventory/add"));
 const PhotographyInventoryEditPage = lazy(() => import("@/pages/photography/inventory/edit/[id]"));
@@ -289,7 +292,9 @@ createRoot(document.getElementById("root")!).render(
             <Snackbar />
             <BrowserRouter>
                 <RouteProvider>
-                    <Suspense fallback={<RouteFallback />}>
+                    {/* Route errors replace only the page, not the whole app. */}
+                    <ErrorBoundary>
+                        <Suspense fallback={<RouteFallback />}>
                         <Routes>
                             <Route path="/" element={<HomeScreen />} />
                             <Route path="/login" element={<LoginPage />} />
@@ -422,6 +427,8 @@ createRoot(document.getElementById("root")!).render(
                             <Route path="/photography/crew/edit/:id" element={<PhotographyCrewEditPage />} />
                             <Route path="/photography/crew/view/:id" element={<PhotographyCrewViewPage />} />
                             <Route path="/photography/timetable" element={<PhotographyTimetablePage />} />
+                            <Route path="/photography/dashboard" element={<PhotographyDashboardPage />} />
+                            <Route path="/photography/guide" element={<PhotographyGuidePage />} />
                             <Route path="/photography/events" element={<PhotographyEventsPage />} />
                             <Route path="/photography/inventory" element={<PhotographyInventoryPage />} />
                             <Route path="/photography/inventory/assignments" element={<PhotographyInventoryAssignmentsPage />} />
@@ -478,6 +485,7 @@ createRoot(document.getElementById("root")!).render(
                             <Route path="*" element={<NotFound />} />
                         </Routes>
                     </Suspense>
+                    </ErrorBoundary>
                 </RouteProvider>
             </BrowserRouter>
         </ThemeProvider>
