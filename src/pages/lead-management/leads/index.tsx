@@ -20,7 +20,6 @@ import { getUser } from "@/utils/services/userService";
 import { addLeadFollowUp } from "@/utils/services/leadFollowUpService";
 import { Tooltip, TooltipTrigger } from "@/components/base/tooltip/tooltip";
 import { Edit01, FilterLines, Plus, RefreshCw01, Trash01, Eye, UploadCloud01, ArrowLeft, ArrowRight, ChevronDown, InfoCircle } from "@untitledui/icons";
-import * as XLSX from "xlsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -125,6 +124,8 @@ function ImportLeadsModal({ isOpen, onClose, onImported }: { isOpen: boolean; on
         if (!/\.(csv|xls|xlsx)$/i.test(nextFile.name)) { showSnackbar({ title: "Invalid file", description: "Upload a CSV, XLS, or XLSX file.", color: "danger" }); return; }
         if (nextFile.size > 3 * 1024 * 1024) { showSnackbar({ title: "File too large", description: "The maximum file size is 3MB.", color: "danger" }); return; }
         const data = await nextFile.arrayBuffer();
+        // Loaded on demand: xlsx is ~420 kB and only needed when importing a file.
+        const XLSX = await import("xlsx");
         const workbook = XLSX.read(data, { type: "array" });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const parsed = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: "" });
