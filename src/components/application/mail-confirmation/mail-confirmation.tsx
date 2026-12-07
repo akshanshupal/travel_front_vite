@@ -14,6 +14,7 @@ import {
     sendPhotographyBookingMail,
     sendPhotographyCrewMail,
     sendPhotographyEstimateMail,
+    sendPhotographyReceiptMail,
 } from "@/utils/services/mailService";
 import { RichTextEditor } from "@/components/application/rich-text-editor/rich-text-editor";
 import { Table } from "@/components/application/table/table";
@@ -39,6 +40,7 @@ const mailFunctions: Record<string, any> = {
     sendPhotographyBookingMail,
     sendPhotographyCrewMail,
     sendPhotographyEstimateMail,
+    sendPhotographyReceiptMail,
 };
 
 export default function MailConfirmation({

@@ -132,6 +132,7 @@ const buildBaseMenu = (): SidebarMenuItem[] => [
             { href: "/photography/bookings", label: "Bookings", icon: Calendar },
             { href: "/photography/timetable", label: "Timetable", icon: Calendar },
             { href: "/photography/crew", label: "Crew", icon: Users01 },
+            { href: "/photography/inventory", label: "Inventory", icon: Box },
             { href: "/photography/payments", label: "Payments", icon: CreditCard01 },
             { href: "/photography/paymentStore", label: "Payment Store", icon: BankNote01 },
             { href: "/photography/template", label: "Template", icon: LayersTwo01 },
@@ -175,9 +176,17 @@ const isPathMatch = (pathname: string, href: string) => {
     const path = normalizePath(pathname);
     const target = normalizePath(href);
     if (target === "/") return path === "/";
-    if (!path.startsWith(target)) return false;
-    const nextChar = path.charAt(target.length);
-    return nextChar === "" || nextChar === "/" || nextChar === "?" || nextChar === "#";
+    if (path.startsWith(target)) {
+        const nextChar = path.charAt(target.length);
+        if (nextChar === "" || nextChar === "/" || nextChar === "?" || nextChar === "#") return true;
+    }
+    // Fallback: tolerate singular/plural differences so a menu href like
+    // /photography/bookings still matches /photography/booking/view/:id.
+    const singular = (segment: string) => (segment.length > 3 ? segment.replace(/s$/, "") : segment);
+    const pathSegments = path.split("/").filter(Boolean).map(singular);
+    const targetSegments = target.split("/").filter(Boolean).map(singular);
+    if (!targetSegments.length || targetSegments.length > pathSegments.length) return false;
+    return targetSegments.every((segment, index) => segment === pathSegments[index]);
 };
 
 const mapHeaderItems = (items: AppMenuItem[], pathname: string): HeaderMenuItem[] =>
@@ -263,6 +272,7 @@ const hrefToResourceKey = (href: string) => {
         if (page === "template") return "photographytemplate";
         if (page === "deliverable") return "photographydeliverable";
         if (page === "crew") return "photographycrew";
+        if (page === "inventory") return "photographyinventory";
         return "";
     }
 

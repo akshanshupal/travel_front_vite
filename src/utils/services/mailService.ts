@@ -90,6 +90,15 @@ export const sendPhotographyEstimateMail = async (estimateId: string, formAddDat
     return response;
 };
 
+export const sendPhotographyReceiptMail = async (paymentId: string, formAddData: Record<string, unknown>) => {
+    const response = await fetchWithToken(`/api/photography-payment/send-receiptMail/${paymentId}`, formAddData, { method: 'POST' });
+    if (response.error) {
+        console.error('Error sending photography receipt mail:', response.error);
+        return { error: response.error, details: response?.details };
+    }
+    return response;
+};
+
 export const agentDurationWiseSendMails = async (params: Record<string, unknown> = {}) => {
     const response = await fetchWithToken(`/api/sendmail/agent-duration-wise-send-mails`, params);
     if (response.error) {

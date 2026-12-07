@@ -173,6 +173,11 @@ const PhotographyCrewAddPage = lazy(() => import("@/pages/photography/crew/add")
 const PhotographyCrewEditPage = lazy(() => import("@/pages/photography/crew/edit/[id]"));
 const PhotographyCrewViewPage = lazy(() => import("@/pages/photography/crew/view/[id]"));
 const PhotographyTimetablePage = lazy(() => import("@/pages/photography/timetable"));
+const PhotographyInventoryPage = lazy(() => import("@/pages/photography/inventory"));
+const PhotographyInventoryAddPage = lazy(() => import("@/pages/photography/inventory/add"));
+const PhotographyInventoryEditPage = lazy(() => import("@/pages/photography/inventory/edit/[id]"));
+const PhotographyInventoryViewPage = lazy(() => import("@/pages/photography/inventory/view/[id]"));
+const PhotographyInventoryAssignmentsPage = lazy(() => import("@/pages/photography/inventory/assignments"));
 
 const shouldIgnoreConsoleMessage = (args: unknown[]) => {
     const firstMessage = args[0];
@@ -414,6 +419,11 @@ createRoot(document.getElementById("root")!).render(
                             <Route path="/photography/crew/edit/:id" element={<PhotographyCrewEditPage />} />
                             <Route path="/photography/crew/view/:id" element={<PhotographyCrewViewPage />} />
                             <Route path="/photography/timetable" element={<PhotographyTimetablePage />} />
+                            <Route path="/photography/inventory" element={<PhotographyInventoryPage />} />
+                            <Route path="/photography/inventory/assignments" element={<PhotographyInventoryAssignmentsPage />} />
+                            <Route path="/photography/inventory/add" element={<PhotographyInventoryAddPage />} />
+                            <Route path="/photography/inventory/edit/:id" element={<PhotographyInventoryEditPage />} />
+                            <Route path="/photography/inventory/view/:id" element={<PhotographyInventoryViewPage />} />
                             <Route path="/packages/list" element={<PackageListPage />} />
                             <Route path="/packages/list/add" element={<PackageAddPage />} />
                             <Route path="/packages/list/edit/:id" element={<PackageEditPage />} />

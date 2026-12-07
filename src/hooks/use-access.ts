@@ -90,6 +90,7 @@ const routeToResourceKey = (parts: string[]) => {
         if (page === "template") return "photographytemplate";
         if (page === "deliverable") return "photographydeliverable";
         if (page === "crew") return "photographycrew";
+        if (page === "inventory") return "photographyinventory";
         return "";
     }
 

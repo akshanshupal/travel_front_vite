@@ -91,9 +91,17 @@ export const HeaderNavigationBase = ({
         const pathname = normalizePath(path);
         const target = normalizePath(href);
         if (target === "/") return pathname === "/";
-        if (!pathname.startsWith(target)) return false;
-        const nextChar = pathname.charAt(target.length);
-        return nextChar === "" || nextChar === "/" || nextChar === "?" || nextChar === "#";
+        if (pathname.startsWith(target)) {
+            const nextChar = pathname.charAt(target.length);
+            if (nextChar === "" || nextChar === "/" || nextChar === "?" || nextChar === "#") return true;
+        }
+        // Fallback: tolerate singular/plural differences so links like
+        // /photography/bookings still activate on /photography/booking/view/:id.
+        const singular = (segment: string) => (segment.length > 3 ? segment.replace(/s$/, "") : segment);
+        const pathSegments = pathname.split("/").filter(Boolean).map(singular);
+        const targetSegments = target.split("/").filter(Boolean).map(singular);
+        if (!targetSegments.length || targetSegments.length > pathSegments.length) return false;
+        return targetSegments.every((segment, index) => segment === pathSegments[index]);
     };
     const matchesPath = (entry: NavItem, path: string): boolean =>
         isPathMatch(path, entry.href) || Boolean(entry.items?.some((child) => matchesPath(child, path)));

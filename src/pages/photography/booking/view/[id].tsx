@@ -11,11 +11,18 @@ import { Select } from "@/components/base/select/select";
 import { Dialog, Modal, ModalOverlay } from "@/components/application/modals/modal";
 import MailConfirmation from "@/components/application/mail-confirmation/mail-confirmation";
 import { useStoreSnackbar } from "@/store/snackbar";
+import { useAccess } from "@/hooks/use-access";
 import { fetchWithToken } from "@/utils/fetchApi";
 import { getPhotographyPaymentStore } from "@/utils/services/photographyPaymentStoreService";
 import { getPhotographyBookingById, updatePhotographyBookingById } from "@/utils/services/photographyBookingService";
 import { createPhotographyPayment, getPhotographyPayments } from "@/utils/services/photographyPaymentService";
 import { getPhotographyCrew } from "@/utils/services/photographyCrewService";
+import {
+    assignPhotographyInventory,
+    getPhotographyInventoryAssignments,
+    getPhotographyInventoryItems,
+    receiveAllPhotographyInventory,
+} from "@/utils/services/photographyInventoryService";
 import { CREW_ROLES, employmentLabel, normalizeRoles, roleLabel } from "@/pages/photography/crew";
 import { normalizeRequirements, type CrewRequirements } from "@/pages/photography/shared/templates";
 import { formatDurationLabel, formatEventTimingFromStart } from "@/pages/photography/shared/duration";
@@ -79,16 +86,21 @@ type AssignmentRow = {
 };
 
 type EditableEvent = {
+    id: string;
     title: string;
     eventDate: string;
     timing: string;
     deliverables: string[];
     requirements: CrewRequirements;
     assignments: AssignmentRow[];
+    headCrew: string;
+    headCallTime: string;
+    headNotes: string;
 };
 
 const toEditableEvents = (booking: any): EditableEvent[] =>
     asArray(booking?.event).map((event: any) => ({
+        id: String(event?.id || ""),
         title: String(event?.title || ""),
         eventDate: String(event?.eventDate || ""),
         timing: String(event?.timing || ""),
@@ -100,12 +112,16 @@ const toEditableEvents = (booking: any): EditableEvent[] =>
             callTime: String(entry?.callTime || ""),
             notes: String(entry?.notes || ""),
         })),
+        headCrew: String(event?.head?.crew?.id || event?.head?.crew || ""),
+        headCallTime: String(event?.head?.callTime || ""),
+        headNotes: String(event?.head?.notes || ""),
     }));
 
 export default function PhotographyBookingViewPage() {
     const navigate = useNavigate();
     const params = useParams();
     const { showSnackbar } = useStoreSnackbar();
+    const { can, isAdmin } = useAccess();
     const id = String(params.id || "");
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState("bookingDetails");
@@ -128,6 +144,16 @@ export default function PhotographyBookingViewPage() {
     const [editableEvents, setEditableEvents] = useState<EditableEvent[]>([]);
     const [savingCrew, setSavingCrew] = useState(false);
 
+    // Inventory tab state
+    const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+    const [kitRows, setKitRows] = useState<any[]>([]);
+    const [assignOpen, setAssignOpen] = useState(false);
+    const [assignEvent, setAssignEvent] = useState<EditableEvent | null>(null);
+    const [assignLines, setAssignLines] = useState<{ item: string; qty: string; notes: string }[]>([{ item: "", qty: "1", notes: "" }]);
+    const [assignError, setAssignError] = useState("");
+    const [assigning, setAssigning] = useState(false);
+    const canManageInventory = isAdmin || can("photographyinventory", "edit") || can("photographyinventory", "add");
+
     // WhatsApp state
     const [whatsappOpen, setWhatsappOpen] = useState(false);
     const [whatsappPhone, setWhatsappPhone] = useState("");
@@ -137,11 +163,13 @@ export default function PhotographyBookingViewPage() {
     // Email state
     const [mailModalOpen, setMailModalOpen] = useState(false);
     const [mailFunction, setMailFunction] = useState("sendPhotographyBookingMail");
+    const [mailSelectedId, setMailSelectedId] = useState("");
 
     const tabItems = [
         { id: "bookingDetails", label: "Booking Details" },
         { id: "payments", label: "Payments" },
         { id: "crew", label: "Crew & Requirements" },
+        { id: "inventory", label: "Inventory" },
     ];
 
     const loadBooking = async () => {
@@ -183,11 +211,23 @@ export default function PhotographyBookingViewPage() {
         }
     };
 
+    const loadKit = async () => {
+        if (!id) return;
+        try {
+            const response: any = await getPhotographyInventoryAssignments({ booking: id, status: "all", limit: "all" });
+            const resolved = response?.data ?? response;
+            const list = Array.isArray(resolved?.data) ? resolved.data : Array.isArray(resolved) ? resolved : [];
+            setKitRows(list);
+        } catch {
+            setKitRows([]);
+        }
+    };
+
     useEffect(() => {
         const run = async () => {
             setLoading(true);
             try {
-                await Promise.all([loadBooking(), loadPayments(), loadCrew()]);
+                await Promise.all([loadBooking(), loadPayments(), loadCrew(), loadKit()]);
                 const paymentStoreResponse: any = await getPhotographyPaymentStore();
                 const paymentStoreResolved = paymentStoreResponse?.data ?? paymentStoreResponse;
                 setPaymentStores(Array.isArray(paymentStoreResolved?.data) ? paymentStoreResolved.data : Array.isArray(paymentStoreResolved) ? paymentStoreResolved : []);
@@ -197,6 +237,17 @@ export default function PhotographyBookingViewPage() {
         };
         run();
     }, [id]);
+
+    const loadInventoryItems = async () => {
+        try {
+            const response: any = await getPhotographyInventoryItems({ limit: "all" });
+            const resolved = response?.data ?? response;
+            const list = Array.isArray(resolved?.data) ? resolved.data : Array.isArray(resolved) ? resolved : [];
+            setInventoryItems(list);
+        } catch {
+            setInventoryItems([]);
+        }
+    };
 
     const openPaymentModal = () => {
         setPaymentError("");
@@ -283,6 +334,10 @@ export default function PhotographyBookingViewPage() {
         );
     };
 
+    const updateHead = (eventIndex: number, patch: Partial<Pick<EditableEvent, "headCrew" | "headCallTime" | "headNotes">>) => {
+        setEditableEvents((prev) => prev.map((event, i) => (i === eventIndex ? { ...event, ...patch } : event)));
+    };
+
     const assignedCount = (event: EditableEvent, role: string) => event.assignments.filter((assignment) => assignment.role === role).length;
 
     const crewOptionsFor = (role: string) =>
@@ -305,20 +360,32 @@ export default function PhotographyBookingViewPage() {
                 });
                 return;
             }
+            if (event.headCrew && !event.assignments.some((assignment) => assignment.crew === event.headCrew)) {
+                showSnackbar({
+                    title: "Validation Error",
+                    description: `Event "${event.title || index + 1}": the event head must also be in the assigned crew list.`,
+                    color: "danger",
+                });
+                return;
+            }
         }
         setSavingCrew(true);
         try {
             await updatePhotographyBookingById(booking.id, {
                 event: editableEvents.map((event) => ({
+                    id: event.id || undefined,
                     title: event.title,
                     eventDate: event.eventDate,
                     timing: event.timing,
                     deliverables: event.deliverables,
                     requirements: event.requirements,
                     assignments: event.assignments,
+                    head: event.headCrew
+                        ? { crew: event.headCrew, callTime: event.headCallTime, notes: event.headNotes }
+                        : null,
                 })),
             });
-            await loadBooking();
+            await Promise.all([loadBooking(), loadKit()]);
             showSnackbar({ title: "Success", description: "Crew assignments saved", color: "success" });
         } catch (error: any) {
             showSnackbar({
@@ -328,6 +395,52 @@ export default function PhotographyBookingViewPage() {
             });
         } finally {
             setSavingCrew(false);
+        }
+    };
+
+    // ---- Inventory tab helpers ----
+    const kitForEvent = (eventId: string) => kitRows.filter((row) => String(row?.eventId || "") === String(eventId || ""));
+
+    const openAssignModal = async (event: EditableEvent) => {
+        setAssignEvent(event);
+        setAssignLines([{ item: "", qty: "1", notes: "" }]);
+        setAssignError("");
+        setAssignOpen(true);
+        await loadInventoryItems();
+    };
+
+    const submitAssign = async () => {
+        if (!assignEvent || !booking) return;
+        const items = assignLines
+            .map((line) => ({ item: line.item, qty: Number(line.qty || 0), notes: line.notes }))
+            .filter((line) => line.item && line.qty > 0);
+        if (!items.length) {
+            setAssignError("Select at least one item with quantity");
+            return;
+        }
+        setAssigning(true);
+        setAssignError("");
+        try {
+            await assignPhotographyInventory({ booking: booking.id, eventId: assignEvent.id, items });
+            showSnackbar({ title: "Success", description: "Inventory handed to the event head", color: "success" });
+            setAssignOpen(false);
+            await loadKit();
+        } catch (error: any) {
+            setAssignError(error?.error?.message || error?.message || "Failed to assign inventory");
+        } finally {
+            setAssigning(false);
+        }
+    };
+
+    const receiveAllForEvent = async (eventId: string) => {
+        if (!booking) return;
+        try {
+            const response: any = await receiveAllPhotographyInventory({ booking: booking.id, eventId });
+            const resolved = response?.data ?? response;
+            showSnackbar({ title: "Success", description: `Received ${resolved?.received ?? "all"} item(s) back into stock`, color: "success" });
+            await loadKit();
+        } catch (error: any) {
+            showSnackbar({ title: "Error", description: error?.error?.message || error?.message || "Failed to receive items", color: "danger" });
         }
     };
 
@@ -413,6 +526,12 @@ export default function PhotographyBookingViewPage() {
         setWhatsappOpen(true);
     };
 
+    const openReceiptMail = (paymentId: string) => {
+        setMailFunction("sendPhotographyReceiptMail");
+        setMailSelectedId(paymentId);
+        setMailModalOpen(true);
+    };
+
     if (!id) {
         return (
             <DefaultLayout>
@@ -440,6 +559,7 @@ export default function PhotographyBookingViewPage() {
                                         color="secondary"
                                         onClick={() => {
                                             setMailFunction("sendPhotographyBookingMail");
+                                            setMailSelectedId(id);
                                             setMailModalOpen(true);
                                         }}
                                     >
@@ -538,6 +658,7 @@ export default function PhotographyBookingViewPage() {
                                                         <th className="bg-secondary px-3 py-2 font-semibold text-primary">Duration</th>
                                                         <th className="bg-secondary px-3 py-2 font-semibold text-primary">Deliverable</th>
                                                         <th className="bg-secondary px-3 py-2 font-semibold text-primary">Requirements</th>
+                                                        <th className="bg-secondary px-3 py-2 font-semibold text-primary">Event Head</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -557,11 +678,21 @@ export default function PhotographyBookingViewPage() {
                                                                     return summary || "-";
                                                                 })()}
                                                             </td>
+                                                            <td className="px-3 py-2 text-primary">
+                                                                {event?.head?.crew?.name ? (
+                                                                    <Badge size="sm" color="brand">
+                                                                        {event.head.crew.name}
+                                                                        {event?.head?.callTime ? ` · ${event.head.callTime}` : ""}
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <span className="text-tertiary">Not assigned</span>
+                                                                )}
+                                                            </td>
                                                         </tr>
                                                     ))}
                                                     {asArray(booking?.event).length === 0 ? (
                                                         <tr>
-                                                            <td colSpan={6} className="px-3 py-3 text-tertiary">
+                                                            <td colSpan={7} className="px-3 py-3 text-tertiary">
                                                                 No events found.
                                                             </td>
                                                         </tr>
@@ -598,12 +729,17 @@ export default function PhotographyBookingViewPage() {
                                                     <td className="px-3 py-2 text-primary">{payment?.paymentStore?.title || "-"}</td>
                                                     <td className="px-3 py-2 text-primary">{payment?.remarks || "-"}</td>
                                                     <td className="sticky right-0 z-10 border-l border-secondary bg-primary px-3 py-2 text-primary shadow-[-4px_0_8px_-6px_rgba(0,0,0,0.35)]">
-                                                        <Button
-                                                            color="secondary"
-                                                            onClick={() => window.open(`/photography/payments-receipt/${payment?.id}`, "_blank")}
-                                                        >
-                                                            Receipt
-                                                        </Button>
+                                                        <div className="flex gap-1.5">
+                                                            <Button
+                                                                color="secondary"
+                                                                onClick={() => window.open(`/photography/payments-receipt/${payment?.id}`, "_blank")}
+                                                            >
+                                                                Receipt
+                                                            </Button>
+                                                            <Button color="secondary" onClick={() => openReceiptMail(String(payment?.id || ""))}>
+                                                                Mail
+                                                            </Button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -649,6 +785,39 @@ export default function PhotographyBookingViewPage() {
                                                     })}
                                                 </div>
                                             </div>
+                                            <div className="grid grid-cols-1 items-end gap-3 rounded-md border border-secondary bg-secondary/20 p-2 md:grid-cols-12">
+                                                <div className="md:col-span-5">
+                                                    <Select
+                                                        label="Event Head *"
+                                                        selectedKey={event.headCrew || null}
+                                                        onSelectionChange={(key) => updateHead(eventIndex, { headCrew: String(key) })}
+                                                        items={event.assignments
+                                                            .filter((assignment) => assignment.crew)
+                                                            .map((assignment) => ({
+                                                                id: assignment.crew,
+                                                                label: `${crewById.get(assignment.crew)?.name || "Unnamed"} (${roleLabel(assignment.role)})`,
+                                                            }))}
+                                                    >
+                                                        {(item) => <Select.Item id={item.id}>{item.label}</Select.Item>}
+                                                    </Select>
+                                                    <div className="mt-1 text-xs text-tertiary">Pick from the assigned crew below. Leads the event and carries its inventory kit.</div>
+                                                </div>
+                                                <div className="md:col-span-3">
+                                                    <Input
+                                                        label="Head Call Time"
+                                                        value={event.headCallTime}
+                                                        onChange={(value) => updateHead(eventIndex, { headCallTime: String(value) })}
+                                                        placeholder="e.g. 08:30"
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-4">
+                                                    <Input
+                                                        label="Head Notes"
+                                                        value={event.headNotes}
+                                                        onChange={(value) => updateHead(eventIndex, { headNotes: String(value) })}
+                                                    />
+                                                </div>
+                                            </div>
                                             {event.assignments.map((assignment, assignmentIndex) => (
                                                 <div key={assignmentIndex} className="grid grid-cols-1 items-end gap-3 rounded-md border border-secondary p-2 md:grid-cols-12">
                                                     <div className="md:col-span-4">
@@ -664,9 +833,16 @@ export default function PhotographyBookingViewPage() {
                                                     <div className="md:col-span-2">
                                                         <div className="space-y-1">
                                                             <div className="text-xs text-tertiary">Role</div>
-                                                            <Badge size="sm" color="brand">
-                                                                {roleLabel(assignment.role)}
-                                                            </Badge>
+                                                            <div className="flex items-center gap-1">
+                                                                <Badge size="sm" color="brand">
+                                                                    {roleLabel(assignment.role)}
+                                                                </Badge>
+                                                                {assignment.crew && assignment.crew === event.headCrew ? (
+                                                                    <Badge size="sm" color="brand">
+                                                                        Head
+                                                                    </Badge>
+                                                                ) : null}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                     <div className="md:col-span-2">
@@ -722,6 +898,91 @@ export default function PhotographyBookingViewPage() {
                                             </div>
                                         </div>
                                     ))}
+                                </div>
+                            )}
+                        </Tabs.Panel>
+                        <Tabs.Panel id="inventory" className="mt-4 space-y-4">
+                            {loading ? (
+                                <div className="text-sm text-tertiary">Loading inventory...</div>
+                            ) : !asArray(booking?.event).length ? (
+                                <div className="text-sm text-tertiary">No events on this booking. Inventory is handed out per event to its head.</div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {!canManageInventory ? (
+                                        <div className="rounded border border-warning-solid bg-warning-bg px-3 py-2 text-xs text-warning-text">
+                                            Only managers and admins can hand out or receive inventory. You can view the kit below.
+                                        </div>
+                                    ) : null}
+                                    {editableEvents.map((event, index) => {
+                                        const eventKit = kitForEvent(event.id);
+                                        const openKit = eventKit.filter((row) => row?.status === "assigned");
+                                        return (
+                                            <div key={event.id || index} className="space-y-3 rounded-lg border border-secondary p-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div>
+                                                        <div className="text-sm font-semibold text-primary">
+                                                            {event.title || `Event ${index + 1}`}
+                                                            {eventKit.length ? <span className="ml-2 text-xs font-normal text-tertiary">{eventKit.length} item row(s)</span> : null}
+                                                        </div>
+                                                        <div className="text-xs text-tertiary">
+                                                            Head: {event.headCrew ? crewById.get(event.headCrew)?.name || "Assigned" : "Not assigned"} · {formatDate(event.eventDate)}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {canManageInventory && event.headCrew ? (
+                                                            <Button size="sm" color="primary" onClick={() => openAssignModal(event)}>
+                                                                Hand Out Items
+                                                            </Button>
+                                                        ) : null}
+                                                        {canManageInventory && openKit.length ? (
+                                                            <Button size="sm" color="secondary" onClick={() => receiveAllForEvent(event.id)}>
+                                                                Receive All ({openKit.length})
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                </div>
+                                                {!event.headCrew ? (
+                                                    <div className="rounded border border-secondary bg-secondary/30 px-3 py-2 text-xs text-tertiary">
+                                                        Assign an event head in the Crew tab first — inventory is handed to the head.
+                                                    </div>
+                                                ) : null}
+                                                {eventKit.length ? (
+                                                    <FloatingHeaderTable className="rounded border border-secondary">
+                                                        <table className="w-full border-collapse text-left text-sm">
+                                                            <thead>
+                                                                <tr className="border-b border-secondary">
+                                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Item</th>
+                                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Handed</th>
+                                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Received</th>
+                                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Status</th>
+                                                                    <th className="bg-secondary px-3 py-2 font-semibold text-primary">Notes</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {eventKit.map((row: any) => (
+                                                                    <tr key={row.id} className="border-b border-secondary">
+                                                                        <td className="px-3 py-2 text-primary">{row?.item?.name || "-"}</td>
+                                                                        <td className="px-3 py-2 text-primary">{row?.assignedQty ?? 0}</td>
+                                                                        <td className="px-3 py-2 text-primary">{row?.returnedQty ?? 0}</td>
+
+                                                                        <td className="px-3 py-2">
+                                                                            <Badge size="sm" color={row?.status === "assigned" ? "warning" : row?.status === "returned" ? "success" : "error"}>
+                                                                                {row?.status === "assigned" ? "Out" : row?.status === "returned" ? "Returned" : row?.status}
+                                                                            </Badge>
+                                                                        </td>
+                                                                        <td className="px-3 py-2 text-tertiary">{row?.notes || row?.conditionNotes || "-"}</td>
+                                                                    </tr>
+                                                                ))}
+                                                            </tbody>
+                                                        </table>
+                                                    </FloatingHeaderTable>
+                                                ) : (
+                                                    <div className="px-1 text-xs text-tertiary">No inventory handed out for this event yet.</div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                    <div className="text-xs text-tertiary">Full receive / repair history lives in Photography → Inventory → Assignments & Receipt.</div>
                                 </div>
                             )}
                         </Tabs.Panel>
@@ -800,7 +1061,7 @@ export default function PhotographyBookingViewPage() {
                             <div className="relative w-full rounded-xl border border-secondary bg-primary p-6 shadow-lg">
                                 <CloseButton onPress={() => setMailModalOpen(false)} className="absolute right-4 top-4" size="sm" />
                                 <MailConfirmation
-                                    selectedId={id}
+                                    selectedId={mailSelectedId || id}
                                     email={String(booking?.client?.email || "")}
                                     header="Send Photography Mail"
                                     modalClose={() => setMailModalOpen(false)}
@@ -811,6 +1072,90 @@ export default function PhotographyBookingViewPage() {
                         </Dialog>
                     </Modal>
                 )}
+            </ModalOverlay>
+
+            <ModalOverlay isOpen={assignOpen} onOpenChange={setAssignOpen} isDismissable>
+                <Modal className="w-full max-w-2xl">
+                    <Dialog>
+                        {({ close }) => (
+                            <div className="space-y-4 p-4">
+                                <h3 className="text-base font-semibold">
+                                    Hand Out Inventory — {assignEvent?.title || "Event"}
+                                </h3>
+                                <div className="rounded border border-secondary bg-secondary/30 px-3 py-2 text-xs text-tertiary">
+                                    Items go to the event head: {assignEvent?.headCrew ? crewById.get(assignEvent.headCrew)?.name || "-" : "-"}.
+                                    {inventoryItems.length ? " Stock shown is what is currently free." : " Loading stock..."}
+                                </div>
+                                {assignLines.map((line, index) => {
+                                    const item = inventoryItems.find((entry: any) => String(entry?.id) === String(line.item));
+                                    const available = Number(item?.availableQty ?? 0);
+                                    const over = line.item && Number(line.qty || 0) > available;
+                                    return (
+                                        <div key={index} className="grid grid-cols-1 items-end gap-3 md:grid-cols-12">
+                                            <div className="md:col-span-6">
+                                                <Select
+                                                    label={index === 0 ? "Item *" : "Item"}
+                                                    selectedKey={line.item || null}
+                                                    onSelectionChange={(key) =>
+                                                        setAssignLines((prev) => prev.map((entry, i) => (i === index ? { ...entry, item: String(key) } : entry)))
+                                                    }
+                                                    items={inventoryItems.map((entry: any) => ({
+                                                        id: String(entry?.id),
+                                                        label: `${entry?.name || "Item"} (${entry?.availableQty ?? 0}/${entry?.totalQty ?? 0} free)`,
+                                                    }))}
+                                                >
+                                                    {(entry) => <Select.Item id={entry.id}>{entry.label}</Select.Item>}
+                                                </Select>
+                                            </div>
+                                            <div className="md:col-span-2">
+                                                <Input
+                                                    label="Qty *"
+                                                    type="number"
+                                                    value={line.qty}
+                                                    onChange={(value) => setAssignLines((prev) => prev.map((entry, i) => (i === index ? { ...entry, qty: String(value) } : entry)))}
+                                                    isInvalid={Boolean(over)}
+                                                    hint={over ? `Only ${available} free` : undefined}
+                                                />
+                                            </div>
+                                            <div className="md:col-span-3">
+                                                <Input
+                                                    label="Notes"
+                                                    value={line.notes}
+                                                    onChange={(value) => setAssignLines((prev) => prev.map((entry, i) => (i === index ? { ...entry, notes: String(value) } : entry)))}
+                                                />
+                                            </div>
+                                            <div className="flex justify-end md:col-span-1">
+                                                {assignLines.length > 1 ? (
+                                                    <CloseButton
+                                                        size="sm"
+                                                        onPress={() => setAssignLines((prev) => prev.filter((_, i) => i !== index))}
+                                                        aria-label="Remove line"
+                                                    />
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                <Button
+                                    size="sm"
+                                    color="secondary"
+                                    onClick={() => setAssignLines((prev) => [...prev, { item: "", qty: "1", notes: "" }])}
+                                >
+                                    + Add Another Item
+                                </Button>
+                                {assignError ? <div className="text-sm text-error">{assignError}</div> : null}
+                                <div className="flex justify-end gap-2">
+                                    <Button color="secondary" onClick={close}>
+                                        Cancel
+                                    </Button>
+                                    <Button color="primary" onClick={submitAssign} isDisabled={assigning}>
+                                        {assigning ? "Handing out..." : "Hand Out to Head"}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                    </Dialog>
+                </Modal>
             </ModalOverlay>
         </DefaultLayout>
     );
