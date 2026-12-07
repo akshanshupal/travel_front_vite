@@ -3,6 +3,7 @@ import {
     Announcement01,
     BankNote01,
     BarChart01,
+    BookOpen01,
     Box,
     Building02,
     Calendar,
@@ -128,6 +129,8 @@ const buildBaseMenu = (): SidebarMenuItem[] => [
         label: "Photography",
         icon: File02,
         items: [
+            { href: "/photography/dashboard", label: "Dashboard", icon: Home04 },
+            { href: "/photography/guide", label: "Guide", icon: BookOpen01 },
             { href: "/photography/client", label: "Client", icon: Users01 },
             { href: "/photography/estimate", label: "Estimate", icon: File02 },
             { href: "/photography/bookings", label: "Bookings", icon: Calendar },

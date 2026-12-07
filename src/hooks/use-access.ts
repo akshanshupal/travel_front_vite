@@ -94,6 +94,8 @@ const routeToResourceKey = (parts: string[]) => {
         // No dedicated resource exists yet, so reuse the photography settings permission.
         if (page === "company-info") return "photographyinventory";
         if (page === "events") return "photographybooking";
+        if (page === "dashboard") return "photographybooking";
+        if (page === "guide") return "photographybooking";
         return "";
     }
 
