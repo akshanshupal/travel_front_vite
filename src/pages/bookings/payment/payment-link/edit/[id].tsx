@@ -369,7 +369,7 @@ export default function PaymentLinkEdit() {
         title: 'Error',
         color: 'danger'
       });
-      console.log(error);
+      console.error(error);
     }
   };
 

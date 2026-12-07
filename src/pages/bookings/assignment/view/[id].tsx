@@ -8,7 +8,6 @@ import { getPaymentStore } from "@/utils/services/paymentStoreService";
 import { ArrowLeft, Edit01, Home04 } from "@untitledui/icons";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import * as XLSX from "xlsx";
 import { FaEye, FaFileExcel } from "react-icons/fa";
 
 const getId = (value: any) => String(value?.id ?? value?._id ?? value ?? "").trim();
@@ -73,7 +72,7 @@ export default function AssignmentViewPage() {
         run();
     }, []);
 
-    const exportToExcel = () => {
+    const exportToExcel = async () => {
         if (!data) return;
         const paymentMode =
             paymentStores.find((item) => String(item.id ?? item._id) === String(data?.tokenPayment?.paymentStore))?.title || "";
@@ -130,6 +129,8 @@ export default function AssignmentViewPage() {
                 "ID Proof": idProofs,
             },
         ];
+        // Loaded on demand: xlsx is ~420 kB and only needed when exporting.
+        const XLSX = await import("xlsx");
         const worksheet = XLSX.utils.json_to_sheet(exportData);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Booking Details");

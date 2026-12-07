@@ -262,7 +262,6 @@ export default function ClientItineraryListPage() {
                 previewData?.salesExecutive?.id ||
                 previewData?.salesExecutive?._id ||
                 previewData?.salesExecutive;
-            console.log(previewData)
 
             const html = renderToStaticMarkup(<PreviewMail previewData={previewData} />);
 

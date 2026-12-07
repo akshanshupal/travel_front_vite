@@ -34,7 +34,7 @@ export default function ClientUrl() {
       }
       catch (error: any) {
         showSnackbar({ description: error.message, title: 'Invalid Input', color: 'danger' });
-        console.log(error);
+        console.error(error);
       } finally {
         setIsLoading(false);
       }

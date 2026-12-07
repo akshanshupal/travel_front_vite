@@ -193,7 +193,7 @@ export default function PaymentLinkView() {
           title: "Invalid Input",
           color: "danger",
         });
-        console.log(error);
+        console.error(error);
       } finally {
         setIsLoading(false);
       }
