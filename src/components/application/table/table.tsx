@@ -343,79 +343,24 @@ const StickyTable = <T extends object>({
         }
     };
 
-    const parseMinWidth = (value?: number | string) => {
-        if (typeof value === "number") return value;
-        if (typeof value === "string") {
-            const trimmed = value.trim();
-            if (trimmed.endsWith("px")) {
-                const parsed = Number(trimmed.slice(0, -2));
-                return Number.isFinite(parsed) ? parsed : 0;
-            }
-        }
-        return 0;
-    };
-    const minWidths = useMemo(() => columns.map((column) => parseMinWidth(column.minWidth)), [columns]);
     const effectiveWidth = availableWidth && availableWidth > 0 ? availableWidth : containerWidth;
-    const { widths: resolvedWidths, minTotal } = useMemo(() => {
-        const colParams = columns.map((col, index) => ({
-            ...col,
-            parsedMin: minWidths[index],
-            ratio: col.widthRatio ?? 0,
-        }));
-        const totalMin = colParams.reduce((acc, col) => acc + col.parsedMin, 0);
-        const widthBudget = effectiveWidth > 0 ? effectiveWidth : totalMin;
-        if (widthBudget <= totalMin) {
-            return { widths: colParams.map((col) => col.parsedMin), minTotal: totalMin };
-        }
-        const widths = new Array(colParams.length).fill(0);
-        const remaining = new Set<number>(colParams.map((_, index) => index));
-        let remainingWidth = widthBudget;
-        let remainingRatio = colParams.reduce((sum, col) => sum + col.ratio, 0);
-        const fixColumn = (index: number) => {
-            widths[index] = colParams[index].parsedMin;
-            remainingWidth -= colParams[index].parsedMin;
-            remainingRatio -= colParams[index].ratio;
-            remaining.delete(index);
-        };
-        colParams.forEach((col, index) => {
-            if (col.ratio <= 0) {
-                fixColumn(index);
-            }
-        });
-        let adjusted = true;
-        while (adjusted) {
-            adjusted = false;
-            const toFix: number[] = [];
-            remaining.forEach((index) => {
-                const col = colParams[index];
-                const ratioBase = remainingRatio > 0 ? remainingRatio : remaining.size;
-                const ratioValue = remainingRatio > 0 ? col.ratio : 1;
-                const proposed = remainingWidth * (ratioValue / ratioBase);
-                if (proposed < col.parsedMin) {
-                    toFix.push(index);
-                }
-            });
-            if (toFix.length > 0) {
-                adjusted = true;
-                toFix.forEach((index) => fixColumn(index));
-            }
-        }
-        const ratioBase = remainingRatio > 0 ? remainingRatio : remaining.size;
-        remaining.forEach((index) => {
-            const col = colParams[index];
-            const ratioValue = remainingRatio > 0 ? col.ratio : 1;
-            widths[index] = remainingWidth * (ratioValue / ratioBase);
-        });
-        return { widths, minTotal: totalMin };
-    }, [columns, effectiveWidth, minWidths]);
     const totalRatio = columns.reduce((sum, column) => sum + (column.widthRatio ?? 0), 0);
     /**
-     * The table must be exactly as wide as the sum of its columns, otherwise a
-     * `table-fixed` table redistributes the extra space and squeezes the columns
-     * that have a hard minimum.
+     * Resolved pixel width for every column.
+     *
+     * The table is laid out in pixels, not percentages. A `table-fixed` table sizes
+     * columns from their percentage share of the table width and ignores a
+     * `min-width` set on the cell, so a percentage column could end up narrower than
+     * its own minimum (the "Verify Date" column was being squeezed to 67px against a
+     * 100px minimum).
+     *
+     * Each column gets a share of the available width scaled from `widthRatio`,
+     * never below its own `minWidth`. The table itself is sized to the exact sum of
+     * those widths so the browser never redistributes leftover space — that leftover
+     * was showing up as a black gap after the last column.
      */
-    const tableWidthStyle = useMemo(() => {
-        const columnWidths = columns.map((column) => {
+    const resolvedColumnWidths = useMemo(() => {
+        return columns.map((column) => {
             const ratio = column.widthRatio ?? 0;
             const min = typeof column.minWidth === "number" ? column.minWidth : 0;
             if (totalRatio > 0 && ratio > 0 && effectiveWidth > 0) {
@@ -423,9 +368,20 @@ const StickyTable = <T extends object>({
             }
             return min;
         });
-        const total = columnWidths.reduce((sum, width) => sum + width, 0);
-        return total > 0 ? `${total}px` : "100%";
     }, [columns, effectiveWidth, totalRatio]);
+    /** Sum of the hard minimums — the narrowest the table can be. */
+    const minTableWidth = useMemo(
+        () => columns.reduce((sum, column) => sum + (typeof column.minWidth === "number" ? column.minWidth : 0), 0),
+        [columns],
+    );
+    /**
+     * Table width = the sum of the resolved column widths, so the browser never has
+     * spare space to distribute after the last column (which showed up as a dead gap).
+     */
+    const tableWidthStyle = useMemo(() => {
+        const total = resolvedColumnWidths.reduce((sum, width) => sum + width, 0);
+        return total > 0 ? `${total}px` : "100%";
+    }, [resolvedColumnWidths]);
     const hasActionColumn = columns.some((column, index) => index === columns.length - 1 && column.id.toLowerCase().includes("action"));
     const getColumnClassName = (column: { className?: string }) => column.className || "w-32";
     /**
@@ -437,25 +393,18 @@ const StickyTable = <T extends object>({
      * its own minimum (the "Verify Date" column was being squeezed to 67px against a
      * 100px minimum).
      *
-     * Instead each column gets a fixed pixel width: its `minWidth` when the table
-     * has to scroll (not enough room for everything), or a share of the available
-     * width scaled from `widthRatio` when it does. The browser then keeps those
-     * widths and the wrapper scrolls when the total exceeds the container.
+     * Each column gets a share of the available width scaled from `widthRatio`,
+     * never below its own `minWidth`. The table itself is sized to the exact sum of
+     * those widths so the browser never redistributes leftover space — that leftover
+     * was showing up as a black gap after the last column.
      */
     const getColumnStyle = (column: { id: string; minWidth?: number | string; widthRatio?: number }) => {
         const style: { width?: string; minWidth?: string } = {};
-        const ratio = column.widthRatio ?? 0;
-        const min = typeof column.minWidth === "number" ? column.minWidth : 0;
-
-        if (totalRatio > 0 && ratio > 0 && effectiveWidth > 0) {
-            // Share of the width the table may use, never below the column minimum.
-            const share = effectiveWidth * (ratio / totalRatio);
-            const width = Math.max(min, Math.round(share));
+        const index = columns.findIndex((col) => col.id === column.id);
+        const width = index >= 0 ? resolvedColumnWidths[index] : 0;
+        if (width > 0) {
             style.width = `${width}px`;
             style.minWidth = `${width}px`;
-        } else if (min > 0) {
-            style.width = `${min}px`;
-            style.minWidth = `${min}px`;
         }
         return style;
     };
@@ -471,14 +420,13 @@ const StickyTable = <T extends object>({
     const renderColGroup = () => (
         <colgroup>
             {columns.map((column, index) => {
-                const widthValue = resolvedWidths[index];
-                const minWidth = minWidths[index];
+                // Must match getColumnStyle exactly, otherwise the browser resolves
+                // the table width from a different set of numbers and leaves a gap.
+                const widthValue = resolvedColumnWidths[index];
                 const style: { width?: string; minWidth?: string } = {};
                 if (Number.isFinite(widthValue) && widthValue > 0) {
                     style.width = `${widthValue}px`;
                     style.minWidth = `${widthValue}px`;
-                } else if (minWidth > 0) {
-                    style.minWidth = `${minWidth}px`;
                 } else if (column.minWidth !== undefined) {
                     style.minWidth = typeof column.minWidth === "number" ? `${column.minWidth}px` : column.minWidth;
                 }
@@ -678,8 +626,12 @@ const StickyTable = <T extends object>({
                     className={cx("table-fixed w-full", className)}
                     scrollX="none"
                     style={{
-                        width: tableWidthStyle,
-                        minWidth: minTotal ? `${minTotal}px` : undefined,
+                        // `auto` lets the browser size the table from its cells, so the
+                        // box can never exceed the sum of the columns. The min-width is
+                        // the column minimum sum, not the measured width — a measured
+                        // value can be stale for a frame and leave a dead gap.
+                        width: "auto",
+                        minWidth: minTableWidth > 0 ? `${minTableWidth}px` : undefined,
                     }}
                 >
                     {renderHeader()}
