@@ -29,19 +29,20 @@ import { formatCurrencyInr, formatShortDate, formatTime, calculatePendingAmount 
 
 const columns = [
     { id: "index", name: "#", isRowHeader: true, widthRatio: 4, minWidth: 50 },
-    { id: "packageId", name: "Package ID", widthRatio: 8, minWidth: 130 },
-    { id: "clientDetails", name: "Customer Details", widthRatio: 28, minWidth: 170 },
-    { id: "tourDate", name: "Travel/Booking Date", widthRatio: 14, minWidth: 120 },
-    { id: "travelLocation", name: "Travel/Home Location", widthRatio: 29, minWidth: 180 },
-    { id: "packageCost", name: "Package/ Final/ Received %", widthRatio: 10, minWidth: 120 },
-    { id: "paymentReceived", name: "Received/ Pending", widthRatio: 16, minWidth: 100 },
-    { id: "serviceAmount", name: "Booking/ Spend/ Balance", widthRatio: 12, minWidth: 120 },
-    { id: "noOfRooms", name: "Rooms / Duration", widthRatio: 12, minWidth: 70 },
-    { id: "adultsKids", name: "Adults/ Kids", widthRatio: 6, minWidth: 70 },
-    { id: "verifyTime", name: "Verify Date", widthRatio: 7, minWidth: 100 },
-    { id: "status", name: "Status", widthRatio: 4, minWidth: 80 },
-    { id: "bookingStatus", name: "Booking Payment Finished", widthRatio: 4, minWidth: 110 },
-    { id: "actions", name: "Actions", widthRatio: 7, minWidth: 130, className: "px-2" },
+    { id: "packageId", name: "Package ID", widthRatio: 8, minWidth: 140 },
+    { id: "clientDetails", name: "Customer Details", widthRatio: 26, minWidth: 200 },
+    { id: "tourDate", name: "Travel/Booking Date", widthRatio: 13, minWidth: 150 },
+    { id: "travelLocation", name: "Travel/Home Location", widthRatio: 26, minWidth: 220 },
+    { id: "packageCost", name: "Package/ Final/ Received %", widthRatio: 11, minWidth: 150 },
+    { id: "paymentReceived", name: "Received/ Pending", widthRatio: 13, minWidth: 130 },
+    { id: "serviceAmount", name: "Booking/ Spend/ Balance", widthRatio: 12, minWidth: 150 },
+    { id: "noOfRooms", name: "Rooms / Duration", widthRatio: 11, minWidth: 100 },
+    { id: "adultsKids", name: "Adults/ Kids", widthRatio: 7, minWidth: 90 },
+    { id: "verifyTime", name: "Verify Date", widthRatio: 8, minWidth: 120 },
+    { id: "status", name: "Status", widthRatio: 5, minWidth: 90 },
+    { id: "bookingStatus", name: "Booking Payment Finished", widthRatio: 5, minWidth: 120 },
+    // Room for View / Edit / Delete / "..." so no button is clipped.
+    { id: "actions", name: "Actions", widthRatio: 8, minWidth: 170, className: "px-2" },
 ] as { id: string; name: string; isRowHeader?: boolean; className?: string; widthRatio?: number; minWidth?: number }[];
 
 export default function BookingPage() {

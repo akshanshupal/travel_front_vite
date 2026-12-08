@@ -408,29 +408,54 @@ const StickyTable = <T extends object>({
         });
         return { widths, minTotal: totalMin };
     }, [columns, effectiveWidth, minWidths]);
-    const tableWidthStyle = "100%";
+    const totalRatio = columns.reduce((sum, column) => sum + (column.widthRatio ?? 0), 0);
+    /**
+     * The table must be exactly as wide as the sum of its columns, otherwise a
+     * `table-fixed` table redistributes the extra space and squeezes the columns
+     * that have a hard minimum.
+     */
+    const tableWidthStyle = useMemo(() => {
+        const columnWidths = columns.map((column) => {
+            const ratio = column.widthRatio ?? 0;
+            const min = typeof column.minWidth === "number" ? column.minWidth : 0;
+            if (totalRatio > 0 && ratio > 0 && effectiveWidth > 0) {
+                return Math.max(min, Math.round(effectiveWidth * (ratio / totalRatio)));
+            }
+            return min;
+        });
+        const total = columnWidths.reduce((sum, width) => sum + width, 0);
+        return total > 0 ? `${total}px` : "100%";
+    }, [columns, effectiveWidth, totalRatio]);
     const hasActionColumn = columns.some((column, index) => index === columns.length - 1 && column.id.toLowerCase().includes("action"));
     const getColumnClassName = (column: { className?: string }) => column.className || "w-32";
     /**
      * Column sizing.
      *
-     * Widths are expressed as percentages of the table instead of pixels measured
-     * from the container. Pixel widths had to be re-measured by a ResizeObserver,
-     * which missed the first layout pass (e.g. the sidebar claiming its space) and
-     * left the table frozen at a stale width — it no longer filled the card.
-     * Percentages are kept in sync by the browser at every width, with minWidth as
-     * the floor that makes the wrapper scroll horizontally on small screens.
+     * The table is laid out in pixels, not percentages. A `table-fixed` table sizes
+     * columns from their percentage share of the table width and ignores a
+     * `min-width` set on the cell, so a percentage column could end up narrower than
+     * its own minimum (the "Verify Date" column was being squeezed to 67px against a
+     * 100px minimum).
+     *
+     * Instead each column gets a fixed pixel width: its `minWidth` when the table
+     * has to scroll (not enough room for everything), or a share of the available
+     * width scaled from `widthRatio` when it does. The browser then keeps those
+     * widths and the wrapper scrolls when the total exceeds the container.
      */
-    const totalRatio = columns.reduce((sum, column) => sum + (column.widthRatio ?? 0), 0);
     const getColumnStyle = (column: { id: string; minWidth?: number | string; widthRatio?: number }) => {
         const style: { width?: string; minWidth?: string } = {};
         const ratio = column.widthRatio ?? 0;
-        if (totalRatio > 0 && ratio > 0) {
-            // Leave minWidth to enforce the horizontal-scroll breakpoint.
-            style.width = `${(ratio / totalRatio) * 100}%`;
-        }
-        if (column.minWidth !== undefined) {
-            style.minWidth = typeof column.minWidth === "number" ? `${column.minWidth}px` : column.minWidth;
+        const min = typeof column.minWidth === "number" ? column.minWidth : 0;
+
+        if (totalRatio > 0 && ratio > 0 && effectiveWidth > 0) {
+            // Share of the width the table may use, never below the column minimum.
+            const share = effectiveWidth * (ratio / totalRatio);
+            const width = Math.max(min, Math.round(share));
+            style.width = `${width}px`;
+            style.minWidth = `${width}px`;
+        } else if (min > 0) {
+            style.width = `${min}px`;
+            style.minWidth = `${min}px`;
         }
         return style;
     };
