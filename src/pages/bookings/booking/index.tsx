@@ -406,7 +406,7 @@ export default function BookingPage() {
     };
 
     const page = Number(searchParams.get("page") || "1");
-    const limit = Number(searchParams.get("limit") || "25");
+    const limit = Number(searchParams.get("limit") || "100");
     const [totalCount, setTotalCount] = useState<number | null>(null);
     const [countLoading, setCountLoading] = useState(false);
     const [filters, setFilters] = useState({

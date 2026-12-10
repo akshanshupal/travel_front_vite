@@ -47,7 +47,7 @@ const columns = [
 const parseSearch = (search: string) => {
     const sp = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
     const page = Math.max(1, Number(sp.get("page") || 1) || 1);
-    const limit = Math.min(100, Math.max(10, Number(sp.get("limit") || 10) || 10));
+    const limit = Math.min(100, Math.max(10, Number(sp.get("limit") || 100) || 100));
     return {
         page,
         limit,
@@ -988,7 +988,7 @@ export default function AssignmentPage() {
                         itemCount={items.length}
                         totalCount={totalCount}
                         countLoading={countLoading}
-                        pageSizeOptions={[10, 25, 50]}
+                        pageSizeOptions={[10, 25, 50, 100]}
                         onPageChange={setPage}
                         onLimitChange={(nextLimit) => {
                             setLimit(nextLimit);
